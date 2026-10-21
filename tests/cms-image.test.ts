@@ -99,6 +99,56 @@ describe('validated cached CMS image delivery', () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
   });
 
+  test('serves a valid image when cache lookup rejects', async () => {
+    const cache = new MemoryCache();
+    cache.match = async () => { throw new Error('cache unavailable'); };
+    let originCalls = 0;
+    const response = await handleCmsImage(
+      imageRequest(),
+      'file-product',
+      'https://cms.test',
+      asFetcher(async () => { originCalls += 1; return imageResponse(); }),
+      cache,
+    );
+    expect(response.status).toBe(200);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
+    expect(originCalls).toBe(1);
+  });
+
+  test('serves a valid image when cache storage rejects', async () => {
+    const cache = new MemoryCache();
+    cache.put = async () => { throw new Error('cache quota exceeded'); };
+    const response = await handleCmsImage(
+      imageRequest(),
+      'file-product',
+      'https://cms.test',
+      asFetcher(async () => imageResponse()),
+      cache,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=86400');
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
+  });
+
+  test('does not forward compressed Content-Length after the runtime decodes the body', async () => {
+    const response = await handleCmsImage(
+      imageRequest(),
+      'file-product',
+      'https://cms.test',
+      asFetcher(async () => new Response(new Uint8Array([1, 2]), {
+        headers: {
+          'Content-Type': 'image/webp',
+          'Content-Encoding': 'gzip',
+          'Content-Length': '44',
+        },
+      })),
+      undefined,
+    );
+    expect(response.headers.get('Content-Encoding')).toBeNull();
+    expect(response.headers.get('Content-Length')).toBeNull();
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
+  });
+
   test('supports HEAD with and without a cached GET and never stores an empty HEAD fill', async () => {
     const cache = new MemoryCache();
     const methods: string[] = [];

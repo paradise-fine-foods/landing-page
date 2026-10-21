@@ -23,7 +23,9 @@ function noStoreStatus(status: number, headers?: HeadersInit) {
 
 function safeHeaders(response: Response) {
   const headers = new Headers();
-  for (const name of ['Content-Type', 'Content-Length', 'ETag', 'Last-Modified']) {
+  const representationHeaders = ['Content-Type', 'ETag', 'Last-Modified'];
+  if (!response.headers.has('Content-Encoding')) representationHeaders.push('Content-Length');
+  for (const name of representationHeaders) {
     const value = response.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
@@ -95,7 +97,12 @@ export async function handleCmsImage(
   if (!parsed) return noStoreStatus(400);
 
   if (!parsed.bypassCache) {
-    const cached = await cache?.match(parsed.key);
+    let cached: Response | undefined;
+    try {
+      cached = await cache?.match(parsed.key);
+    } catch {
+      // Cache failures should not prevent a valid image fetch.
+    }
     if (cached) {
       const headers = new Headers(cached.headers);
       headers.set('Cache-Control', browserCacheControl);
@@ -141,7 +148,11 @@ export async function handleCmsImage(
       statusText: response.statusText,
       headers: storedHeaders,
     });
-    await cache.put(parsed.key, stored);
+    try {
+      await cache.put(parsed.key, stored);
+    } catch {
+      // Cache storage is best effort; preserve the valid origin response.
+    }
   }
 
   const browserHeaders = new Headers(response.headers);
