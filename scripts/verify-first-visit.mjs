@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve, sep } from 'node:path';
@@ -8,65 +8,75 @@ import { createFakeDirectusServer } from './fake-directus-server.mjs';
 
 const projectRoot = resolve(import.meta.dirname, '..');
 const distDir = join(projectRoot, 'dist');
-const port = await new Promise((resolvePort, reject) => {
-  const server = createServer();
-  server.once('error', reject);
-  server.listen(0, '127.0.0.1', () => {
-    const address = server.address();
-    if (!address || typeof address === 'string') {
-      server.close();
-      reject(new Error('Could not allocate a local port.'));
-      return;
-    }
-    const allocatedPort = address.port;
-    server.close((error) => error ? reject(error) : resolvePort(allocatedPort));
-  });
-});
-
-const directus = await createFakeDirectusServer({ adminSecret: 'task3-fixture-only' });
-const baseUrl = `http://127.0.0.1:${port}`;
-const persistDir = mkdtempSync(join(tmpdir(), `finefoods-task3-${randomUUID()}-`));
 const config = join(distDir, 'server', 'wrangler.json');
 const node = Bun.which('node');
 if (!node) throw new Error('Node.js is required to run the Wrangler fixture smoke.');
-const worker = Bun.spawn([
-  node,
-  join(projectRoot, 'node_modules', 'wrangler', 'bin', 'wrangler.js'),
-  'dev',
-  '--config',
-  config,
-  '--local',
-  '--ip',
-  '127.0.0.1',
-  '--port',
-  String(port),
-  '--var',
-  `DIRECTUS_URL:${directus.url}/`,
-  '--persist-to',
-  persistDir,
-], {
-  cwd: projectRoot,
-  stdout: 'pipe',
-  stderr: 'pipe',
-});
-const workerLog = [];
-const stdoutReader = worker.stdout.getReader();
-const stderrReader = worker.stderr.getReader();
-const collect = async (reader) => {
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    workerLog.push(new TextDecoder().decode(value));
-  }
-};
-const output = Promise.all([collect(stdoutReader), collect(stderrReader)]);
-const fetchLocal = (path, init = {}) => fetch(`${baseUrl}${path}`, {
-  ...init,
-  signal: init.signal ?? AbortSignal.timeout(10_000),
-});
+if (!existsSync(config)) throw new Error(`Built Worker config was not found at ${config}.`);
+if (!existsSync(join(projectRoot, 'node_modules', 'wrangler', 'bin', 'wrangler.js'))) {
+  throw new Error('The installed Wrangler CLI is required to run the fixture smoke.');
+}
 
-console.log('Built Worker fixture smoke: starting Wrangler against the local fake Directus server.');
+let directus;
+let persistDir;
+let worker;
+let stdoutReader;
+let stderrReader;
+let output;
+let workerLog = [];
 try {
+  const port = await new Promise((resolvePort, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      if (!address || typeof address === 'string') {
+        server.close();
+        reject(new Error('Could not allocate a local port.'));
+        return;
+      }
+      const allocatedPort = address.port;
+      server.close((error) => error ? reject(error) : resolvePort(allocatedPort));
+    });
+  });
+  directus = await createFakeDirectusServer({ adminSecret: 'task3-fixture-only' });
+  const baseUrl = `http://127.0.0.1:${port}`;
+  persistDir = mkdtempSync(join(tmpdir(), `finefoods-task3-${randomUUID()}-`));
+  worker = Bun.spawn([
+    node,
+    join(projectRoot, 'node_modules', 'wrangler', 'bin', 'wrangler.js'),
+    'dev',
+    '--config',
+    config,
+    '--local',
+    '--ip',
+    '127.0.0.1',
+    '--port',
+    String(port),
+    '--var',
+    `DIRECTUS_URL:${directus.url}/`,
+    '--persist-to',
+    persistDir,
+  ], {
+    cwd: projectRoot,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const collect = async (reader) => {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      workerLog.push(new TextDecoder().decode(value));
+    }
+  };
+  stdoutReader = worker.stdout.getReader();
+  stderrReader = worker.stderr.getReader();
+  output = Promise.all([collect(stdoutReader), collect(stderrReader)]);
+  const fetchLocal = (path, init = {}) => fetch(`${baseUrl}${path}`, {
+    ...init,
+    signal: init.signal ?? AbortSignal.timeout(10_000),
+  });
+
+  console.log('Built Worker fixture smoke: starting Wrangler against the local fake Directus server.');
   let ready = false;
   for (let attempt = 0; attempt < 80; attempt += 1) {
     if (worker.exitCode !== null) break;
@@ -124,36 +134,63 @@ try {
   if (invalidImage.status !== 400) throw new Error(`Invalid proxy request returned ${invalidImage.status}, expected 400.`);
   console.log('Built Worker fixture smoke: GET / and HEAD / are 200 without Location; /vi/, /en/, and detail render; canonical is .com.vn; valid proxy bytes match fixture and invalid proxy is 400.');
 } finally {
-  if (process.platform === 'win32') {
-    // Stop Wrangler and its owned runtime tree before deleting SQLite state it may hold open.
-    const stoppedTree = Bun.spawnSync(['taskkill', '/PID', String(worker.pid), '/T', '/F'], { stdout: 'ignore', stderr: 'ignore' });
-    if (stoppedTree.exitCode !== 0 && worker.exitCode === null) worker.kill();
-  } else if (worker.exitCode === null) {
-    worker.kill();
-  }
-  await worker.exited;
-  await Promise.all([stdoutReader.cancel(), stderrReader.cancel()]);
-  await output;
-  await directus.close();
-
-  const tempRoot = resolve(tmpdir());
-  const target = resolve(persistDir);
-  if (!target.startsWith(`${tempRoot}${sep}`) || !basename(target).startsWith('finefoods-task3-')) {
-    throw new Error(`Refusing to remove unexpected temporary Worker state path: ${target}`);
-  }
-  let removed = false;
-  for (let attempt = 0; attempt < 40; attempt += 1) {
+  const cleanupErrors = [];
+  const cleanup = async (label, action) => {
     try {
-      await rm(target, { recursive: true, force: true });
-      removed = true;
-      break;
+      await action();
     } catch (error) {
-      if (!['EBUSY', 'EPERM'].includes(error?.code) || attempt === 39) {
-        throw new Error(`Could not remove temporary Worker state at ${target}; Wrangler cleanup did not release every owned handle.`, { cause: error });
-      }
-      await Bun.sleep(250);
+      cleanupErrors.push(new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }));
     }
+  };
+
+  if (worker) {
+    await cleanup('Could not stop Wrangler', async () => {
+      if (process.platform === 'win32') {
+        // Stop Wrangler and its owned runtime tree before deleting SQLite state it may hold open.
+        let stoppedTree;
+        try {
+          stoppedTree = Bun.spawnSync(['taskkill', '/PID', String(worker.pid), '/T', '/F'], { stdout: 'ignore', stderr: 'ignore' });
+        } catch {
+          // Fall back to stopping the tracked child if taskkill cannot be started.
+        }
+        if ((!stoppedTree || stoppedTree.exitCode !== 0) && worker.exitCode === null) worker.kill();
+      } else if (worker.exitCode === null) {
+        worker.kill();
+      }
+      await worker.exited;
+    });
   }
-  if (!removed) throw new Error(`Could not remove temporary Worker state at ${target}.`);
-  console.log('Built Worker fixture smoke: Wrangler tree and fake Directus stopped; temporary state removed.');
+
+  if (stdoutReader) await cleanup('Could not cancel Wrangler stdout reader', () => stdoutReader.cancel());
+  if (stderrReader) await cleanup('Could not cancel Wrangler stderr reader', () => stderrReader.cancel());
+  if (output) await cleanup('Could not finish collecting Wrangler output', () => output);
+  if (directus) await cleanup('Could not close fake Directus', () => directus.close());
+
+  if (persistDir) await cleanup('Could not remove temporary Worker state', async () => {
+    const tempRoot = resolve(tmpdir());
+    const target = resolve(persistDir);
+    if (!target.startsWith(`${tempRoot}${sep}`) || !basename(target).startsWith('finefoods-task3-')) {
+      throw new Error(`Refusing to remove unexpected temporary Worker state path: ${target}`);
+    }
+    let removed = false;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      try {
+        await rm(target, { recursive: true, force: true });
+        removed = true;
+        break;
+      } catch (error) {
+        if (!['EBUSY', 'EPERM'].includes(error?.code) || attempt === 39) {
+          throw new Error(`Could not remove temporary Worker state at ${target}; Wrangler cleanup did not release every owned handle.`, { cause: error });
+        }
+        await Bun.sleep(250);
+      }
+    }
+    if (!removed) throw new Error(`Could not remove temporary Worker state at ${target}.`);
+  });
+
+  if (cleanupErrors.length > 0) {
+    for (const error of cleanupErrors) console.error(`Built Worker fixture smoke cleanup error: ${error.message}`);
+    throw new AggregateError(cleanupErrors, 'Built Worker fixture smoke cleanup failed.');
+  }
+  if (worker || directus || persistDir) console.log('Built Worker fixture smoke: Wrangler tree and fake Directus stopped; temporary state removed.');
 }
