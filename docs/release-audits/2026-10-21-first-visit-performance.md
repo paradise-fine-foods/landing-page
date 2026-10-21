@@ -65,3 +65,7 @@ After a separately authorized deployment, verify root 200/no redirect, repeat co
 ## Review outcome
 
 All three task reviews and the whole-branch review approved the implementation. The final review found no Critical or Important issues. Two Minor follow-ups remain: the locale unit test asserts method/headers on its original request rather than the rewritten render boundary, and 404/sitemap fallback literals still use `.com` when `Astro.site` is absent. This build configures `.com.vn`, so those fallbacks do not determine its generated metadata. Both observations are recorded rather than represented as completed checks.
+
+## Lighthouse follow-up
+
+A later same-day follow-up ran Lighthouse 13.5.0 against live and patched builds. See the [Lighthouse performance and SEO audit](2026-10-21-lighthouse-performance-seo.md) for measured lab results, SEO samples, saved reports, and comparison limits. This supersedes the earlier statement that no current Lighthouse run was available; the original implementation verification above remains a historical record.
