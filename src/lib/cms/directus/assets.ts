@@ -42,8 +42,9 @@ export const buildDirectusAssetUrl = (
 ): string => {
   // The proxy caps transform dimensions at 4096; keep the CMS intrinsic
   // dimensions on ImageAsset unchanged while requesting the largest supported variant.
-  const boundedWidth = Math.min(width, 4096);
-  const boundedHeight = Math.min(height, 4096);
+  const scale = Math.min(1, 4096 / Math.max(width, height));
+  const boundedWidth = Math.max(1, Math.round(width * scale));
+  const boundedHeight = Math.max(1, Math.round(height * scale));
   const upstream = new URL(
     buildDirectusUpstreamAssetUrl(directusUrl, fileId, boundedWidth, boundedHeight),
   );

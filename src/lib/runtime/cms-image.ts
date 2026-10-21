@@ -32,6 +32,11 @@ function safeHeaders(response: Response) {
   return headers;
 }
 
+function hasPrivateCacheDirective(cacheControl: string) {
+  return cacheControl.split(',').some((directive) =>
+    /^\s*(?:private|no-store)(?:\s*=|$)/i.test(directive));
+}
+
 function parseRequest(request: Request, id: string | undefined) {
   if (!id || !idPattern.test(id)) return undefined;
 
@@ -115,7 +120,7 @@ export async function handleCmsImage(
   const contentType = upstream.headers.get('Content-Type') ?? '';
   const image = upstream.status === 200 && contentType.toLowerCase().startsWith('image/');
   const headers = safeHeaders(upstream);
-  const response = new Response(upstream.body, {
+  const response = new Response(request.method === 'HEAD' ? null : upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,
     headers,
@@ -124,18 +129,20 @@ export async function handleCmsImage(
   const cachePolicy = upstream.headers.get('Cache-Control')?.toLowerCase() ?? '';
   const publicResponse = image
     && !upstream.headers.has('Set-Cookie')
-    && !/(?:^|,\s*)(?:private|no-store)(?:\s|,|$)/.test(cachePolicy)
+    && !hasPrivateCacheDirective(cachePolicy)
     && !parsed.bypassCache;
   if (!publicResponse) return noStore(response);
 
-  const storedHeaders = new Headers(response.headers);
-  storedHeaders.set('Cache-Control', publicCacheControl);
-  const stored = new Response(response.clone().body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers: storedHeaders,
-  });
-  if (request.method === 'GET') await cache?.put(parsed.key, stored);
+  if (request.method === 'GET' && cache) {
+    const storedHeaders = new Headers(response.headers);
+    storedHeaders.set('Cache-Control', publicCacheControl);
+    const stored = new Response(response.clone().body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: storedHeaders,
+    });
+    await cache.put(parsed.key, stored);
+  }
 
   const browserHeaders = new Headers(response.headers);
   browserHeaders.set('Cache-Control', browserCacheControl);

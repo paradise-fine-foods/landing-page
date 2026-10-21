@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { handleCmsImage } from '../src/lib/runtime/cms-image';
+import { getDefaultCache } from '../src/lib/runtime/cache';
 
 class MemoryCache {
   readonly values = new Map<string, Response>();
@@ -36,7 +37,7 @@ describe('validated cached CMS image delivery', () => {
       'https://cms.test/assets/file-product?width=640&height=480&fit=cover&format=webp',
     );
     expect(buildDirectusAssetUrl('https://cms.test/', 'large-image', 6000, 5000)).toBe(
-      '/api/cms-images/large-image?width=4096&height=4096&fit=cover&format=webp',
+      '/api/cms-images/large-image?width=4096&height=3413&fit=cover&format=webp',
     );
   });
 
@@ -85,12 +86,25 @@ describe('validated cached CMS image delivery', () => {
     expect(cache.puts[0]?.response.headers.get('Set-Cookie')).toBeNull();
   });
 
+  test('streams a public response when the Cache API is unavailable', async () => {
+    expect(getDefaultCache()).toBeUndefined();
+    const response = await handleCmsImage(
+      imageRequest(),
+      'file-product',
+      'https://cms.test',
+      asFetcher(async () => imageResponse()),
+      undefined,
+    );
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=86400');
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
+  });
+
   test('supports HEAD with and without a cached GET and never stores an empty HEAD fill', async () => {
     const cache = new MemoryCache();
     const methods: string[] = [];
     const fetcher = asFetcher(async (_input, init) => {
       methods.push(init?.method ?? 'GET');
-      return new Response(init?.method === 'HEAD' ? null : new Uint8Array([1, 2]), { headers: { 'Content-Type': 'image/webp' } });
+      return new Response(new Uint8Array([1, 2]), { headers: { 'Content-Type': 'image/webp' } });
     });
     const head = await handleCmsImage(imageRequest(undefined, { method: 'HEAD' }), 'file-product', 'https://cms.test', fetcher, cache);
     expect(head.status).toBe(200);
@@ -101,6 +115,18 @@ describe('validated cached CMS image delivery', () => {
     const cachedHead = await handleCmsImage(imageRequest(undefined, { method: 'HEAD' }), 'file-product', 'https://cms.test', fetcher, cache);
     expect(await cachedHead.text()).toBe('');
     expect(methods).toEqual(['HEAD', 'GET']);
+
+    const bypassHead = await handleCmsImage(
+      imageRequest(undefined, { method: 'HEAD', headers: { Cookie: 'session=abc' } }),
+      'file-product', 'https://cms.test', asFetcher(async () => new Response('credential body', { headers: { 'Content-Type': 'image/webp' } })), new MemoryCache(),
+    );
+    expect(await bypassHead.text()).toBe('');
+    const errorHead = await handleCmsImage(
+      imageRequest(undefined, { method: 'HEAD' }),
+      'file-product', 'https://cms.test', asFetcher(async () => new Response('error body', { status: 404, headers: { 'Content-Type': 'text/html' } })), new MemoryCache(),
+    );
+    expect(errorHead.status).toBe(404);
+    expect(await errorHead.text()).toBe('');
   });
 
   test('rejects malformed query, unsafe IDs, and unsupported methods before fetching', async () => {
@@ -140,6 +166,7 @@ describe('validated cached CMS image delivery', () => {
       new Response('<script>bad()</script>', { headers: { 'Content-Type': 'text/html' } }),
       imageResponse({ 'Set-Cookie': 'session=bad' }),
       imageResponse({ 'Cache-Control': 'private, max-age=60' }),
+      imageResponse({ 'Cache-Control': 'private="Set-Cookie", max-age=60' }),
     ]) {
       const response = await handleCmsImage(imageRequest(), 'file-product', 'https://cms.test', asFetcher(async () => originResponse), cache);
       expect(response.headers.get('Cache-Control')).toBe('no-store');

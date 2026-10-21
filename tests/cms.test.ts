@@ -202,10 +202,20 @@ describe('Directus presentation mappers', () => {
     const product = mapProduct(large, 'en', directusUrl);
 
     expect(product.image).toEqual({
-      src: '/api/cms-images/file-product?width=4096&height=4096&fit=cover&format=webp',
+      src: '/api/cms-images/file-product?width=4096&height=3413&fit=cover&format=webp',
       width: 6000,
       height: 5000,
       alt: 'Cultured butter sheet',
+    });
+
+    const wide = mapProduct({
+      ...structuredClone(fixtureProduct),
+      image: { ...fixtureProduct.image, width: 8000, height: 4000 },
+    }, 'en', directusUrl);
+    expect(wide.image).toMatchObject({
+      src: '/api/cms-images/file-product?width=4096&height=2048&fit=cover&format=webp',
+      width: 8000,
+      height: 4000,
     });
   });
 });
