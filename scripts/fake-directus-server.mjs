@@ -178,7 +178,7 @@ export async function createFakeDirectusServer({ port = 0, hostname = '127.0.0.1
     const products = state.postBuild ? [baselineProduct, product(true)] : [baselineProduct];
     const blogs = state.postBuild ? [blog(true), baselineBlog] : [baselineBlog];
     const collections = {
-      site_settings: settings, home_page: home, categories: [], brands: [brand], products,
+      site_settings: settings, home_page: home, categories: [], brands: [brand], products, recipes: [],
       applications: [], audience_channels: [], blog_posts: blogs, partners: [],
       languages: [{ code: 'en', name: 'English', direction: 'ltr' }, { code: 'vi', name: 'Tiếng Việt', direction: 'ltr' }],
     };

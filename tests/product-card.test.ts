@@ -10,8 +10,9 @@ import { createSettings } from '../node_modules/astro/dist/core/config/settings.
 import { AstroLogger } from '../node_modules/astro/dist/core/logger/core.js';
 import { runHookConfigSetup } from '../node_modules/astro/dist/integrations/hooks.js';
 import astroPlugin from '../node_modules/astro/dist/vite-plugin-astro/index.js';
+import { thumbnailAssetUrl } from '../src/lib/cms/directus/assets';
 import { getProductCardMetadata } from '../src/lib/catalog/product-card';
-import { getProducts } from './fixtures/directus';
+import { getBlogPosts, getBrands, getCategories, getGlobalSettings, getProducts, getRecipes } from './fixtures/directus';
 import { ui } from '../src/lib/i18n/ui';
 
 const root = join(import.meta.dir, '..');
@@ -114,4 +115,58 @@ describe('ProductCard metadata', () => {
     expect(card).toContain('alt={product.image.alt}');
     expect(card).not.toMatch(/<a class="product-card__media"[^>]*aria-hidden/);
   });
+
+  test('renders bounded card thumbnails without changing intrinsic dimensions or image semantics', async () => {
+    const [categories, products, posts, recipes, brands, settings] = await Promise.all([
+      getCategories('en'), getProducts('en'), getBlogPosts('en'), getRecipes('en'),
+      getBrands('en'), getGlobalSettings('en'),
+    ]);
+    const category = categories[0]!;
+    const product = products[0]!;
+    const post = posts[0]!;
+    const recipe = recipes[0]!;
+    const brand = brands[0]!;
+    const partner = {
+      ...settings.partners[0]!,
+      src: '/api/cms-images/partner?width=1000&height=500&fit=cover&format=webp',
+      width: 1000,
+      height: 500,
+      alt: 'Partner logo',
+    };
+    const container = await AstroContainer.create();
+    const components = await Promise.all([
+      component('/src/components/sections/CategoryDiscovery.astro'),
+      component('/src/components/catalog/ProductCard.astro'),
+      component('/src/components/blogs/BlogCard.astro'),
+      component('/src/components/recipes/RecipeCard.astro'),
+      component('/src/components/brands/BrandCard.astro'),
+      component('/src/components/sections/PartnerStrip.astro'),
+    ]);
+    const html = await Promise.all([
+      container.renderToString(components[0]!, { props: { eyebrow: 'Products', title: 'Categories', description: 'Browse', categories: [category], categoryCounts: { [category.id]: 1 }, productLabel: 'products', productsPath: '/en/products/' } }),
+      container.renderToString(components[1]!, { props: { product, locale: 'en' } }),
+      container.renderToString(components[2]!, { props: { post, locale: 'en' } }),
+      container.renderToString(components[3]!, { props: { recipe, locale: 'en' } }),
+      container.renderToString(components[4]!, { props: { brand, locale: 'en' } }),
+      container.renderToString(components[5]!, { props: { eyebrow: 'Partners', title: 'Our partners', partners: [partner] } }),
+    ]);
+    const images = html.map((rendered) => rendered.match(/<img\b[^>]*>/)?.[0] ?? '');
+    const inputs = [category.image, product.image, post.image, recipe.image, brand.image, partner];
+    const limits = [640, 800, 800, 800, 800, 320];
+
+    for (let index = 0; index < inputs.length; index += 1) {
+      const image = inputs[index]!;
+      expect(images[index]).toContain(`width="${image.width}"`);
+      expect(images[index]).toContain(`height="${image.height}"`);
+      expect(images[index]).toContain(`alt="${image.alt}"`);
+      const expectedSrc = thumbnailAssetUrl(image.src, limits[index]!);
+      expect(images[index]).toContain(`src="${expectedSrc.replaceAll('&', '&amp;')}"`);
+    }
+    expect(images[0]).toContain('loading="lazy"');
+    expect(images[1]).toContain('loading="lazy"');
+    expect(images[2]).toContain('decoding="async"');
+    expect(images[3]).toContain('decoding="async"');
+    expect(images[4]).toContain('loading="lazy"');
+    expect(images[5]).toContain('decoding="async"');
+  }, 20_000);
 });

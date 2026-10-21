@@ -3,6 +3,7 @@ import type { Brand } from '@/lib/cms/types';
 import type { Locale } from '@/lib/i18n/types';
 import { localizedPath } from '@/lib/i18n/routes';
 import { ui } from '@/lib/i18n/ui';
+import { thumbnailAssetUrl } from '@/lib/cms/directus/assets';
 import Icon from '@/components/global/Icon.astro';
 
 interface Props { brand: Brand; locale: Locale; index?: number; headingLevel?: 'h2' | 'h3' }
@@ -18,7 +19,7 @@ const accentClasses: Record<Brand['accent'], string> = {
 
 <article class:list={['brand-card', accentClasses[brand.accent]]}>
   <a class="brand-card__media" href={href} tabindex="-1">
-    <img src={brand.image.src} width={brand.image.width} height={brand.image.height} alt={brand.image.alt} loading="lazy" />
+    <img src={thumbnailAssetUrl(brand.image.src, 800)} width={brand.image.width} height={brand.image.height} alt={brand.image.alt} loading="lazy" />
   </a>
   <div class="brand-card__copy">
     <p class="brand-card__origin">{brand.origin}</p>

@@ -51,6 +51,32 @@ export const buildDirectusAssetUrl = (
   return `/api/cms-images/${encodeURIComponent(fileId)}${upstream.search}`;
 };
 
+export const thumbnailAssetUrl = (src: string, maxEdge: number): string => {
+  if (!Number.isInteger(maxEdge) || maxEdge <= 0) return src;
+
+  let url: URL;
+  try {
+    url = new URL(src, 'https://finefoods.invalid');
+  } catch {
+    return src;
+  }
+
+  if (url.origin !== 'https://finefoods.invalid' || !/^\/api\/cms-images\/[^/]+$/.test(url.pathname)) {
+    return src;
+  }
+
+  const width = Number(url.searchParams.get('width'));
+  const height = Number(url.searchParams.get('height'));
+  if (!Number.isInteger(width) || width <= 0 || !Number.isInteger(height) || height <= 0) {
+    return src;
+  }
+
+  const scale = Math.min(1, maxEdge / Math.max(width, height));
+  url.searchParams.set('width', String(Math.max(1, Math.round(width * scale))));
+  url.searchParams.set('height', String(Math.max(1, Math.round(height * scale))));
+  return `${url.pathname}${url.search}`;
+};
+
 export const mapImageAsset = (
   value: unknown,
   altValue: unknown,

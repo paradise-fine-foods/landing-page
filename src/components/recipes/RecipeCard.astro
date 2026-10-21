@@ -4,6 +4,7 @@ import { recipeDetailPath } from '@/lib/recipes/routes';
 import { formatRecipeDate, formatReadingTime } from '@/lib/recipes/presentation';
 import type { Locale } from '@/lib/i18n/types';
 import { ui } from '@/lib/i18n/ui';
+import { thumbnailAssetUrl } from '@/lib/cms/directus/assets';
 
 interface Props {
   recipe: Recipe;
@@ -23,7 +24,7 @@ const imageLoading = variant === 'lead' ? 'eager' : 'lazy';
 
 <article class:list={['recipe-card', `recipe-card--${variant}`]}>
   <a class="recipe-card__image" href={href} aria-label={storyLinkLabel}>
-    <img src={recipe.image.src} width={recipe.image.width} height={recipe.image.height} alt={recipe.image.alt} loading={imageLoading} decoding="async" />
+    <img src={thumbnailAssetUrl(recipe.image.src, 800)} width={recipe.image.width} height={recipe.image.height} alt={recipe.image.alt} loading={imageLoading} decoding="async" />
   </a>
   <div class="recipe-card__copy">
     <div class="recipe-card__meta">

@@ -1,5 +1,6 @@
 ---
 import type { BrandingAsset } from '@/lib/cms/types';
+import { thumbnailAssetUrl } from '@/lib/cms/directus/assets';
 
 interface Props {
   eyebrow: string;
@@ -18,7 +19,7 @@ const { eyebrow, title, partners } = Astro.props;
   <div class="container partner-strip__grid">
     {partners.map((partner) => (
       <div class="partner-strip__asset" data-partner-group={partner.group}>
-        <img src={partner.src} width={partner.width} height={partner.height} alt={partner.alt} loading="lazy" decoding="async" />
+        <img src={thumbnailAssetUrl(partner.src, 320)} width={partner.width} height={partner.height} alt={partner.alt} loading="lazy" decoding="async" />
       </div>
     ))}
   </div>

@@ -1,5 +1,6 @@
 ---
 import type { Category } from '@/lib/cms/types';
+import { thumbnailAssetUrl } from '@/lib/cms/directus/assets';
 
 interface Props { eyebrow: string; title: string; description: string; categories: Category[]; categoryCounts: Record<string, number>; productLabel: string; productsPath: string }
 const { eyebrow, title, description, categories, categoryCounts, productLabel, productsPath } = Astro.props;
@@ -15,7 +16,7 @@ const { eyebrow, title, description, categories, categoryCounts, productLabel, p
     {categories.map((category) => (
       <a class="category-discovery__item" href={`${productsPath}?category=${category.slug}`}>
         <div class="category-discovery__media">
-          <img src={category.image.src} width={category.image.width} height={category.image.height} alt={category.image.alt} loading="lazy" />
+          <img src={thumbnailAssetUrl(category.image.src, 640)} width={category.image.width} height={category.image.height} alt={category.image.alt} loading="lazy" />
         </div>
         <div class="category-discovery__copy">
           <strong>{category.name}</strong>

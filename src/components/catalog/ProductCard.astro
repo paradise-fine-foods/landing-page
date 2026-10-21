@@ -2,6 +2,7 @@
 import type { Product } from '@/lib/cms/types';
 import type { Locale } from '@/lib/i18n/types';
 import { getProductCardMetadata } from '@/lib/catalog/product-card';
+import { thumbnailAssetUrl } from '@/lib/cms/directus/assets';
 import { localizedPath } from '@/lib/i18n/routes';
 import { ui } from '@/lib/i18n/ui';
 import Icon from '@/components/global/Icon.astro';
@@ -15,7 +16,7 @@ const categoryApplications = getProductCardMetadata(product);
 
 <article class="product-card">
   <a class="product-card__media" href={href} tabindex="-1">
-    <img src={product.image.src} width={product.image.width} height={product.image.height} alt={product.image.alt} loading="lazy" />
+    <img src={thumbnailAssetUrl(product.image.src, 800)} width={product.image.width} height={product.image.height} alt={product.image.alt} loading="lazy" />
   </a>
   <div class="product-card__meta">
     <span>{product.brand.name}</span>
