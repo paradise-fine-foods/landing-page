@@ -13,7 +13,7 @@ const positiveDimension = (
   return value;
 };
 
-export const buildDirectusAssetUrl = (
+export const buildDirectusUpstreamAssetUrl = (
   directusUrl: string,
   fileId: string,
   width: number,
@@ -32,6 +32,22 @@ export const buildDirectusAssetUrl = (
   url.searchParams.set('fit', 'cover');
   url.searchParams.set('format', 'webp');
   return url.toString();
+};
+
+export const buildDirectusAssetUrl = (
+  directusUrl: string,
+  fileId: string,
+  width: number,
+  height: number,
+): string => {
+  // The proxy caps transform dimensions at 4096; keep the CMS intrinsic
+  // dimensions on ImageAsset unchanged while requesting the largest supported variant.
+  const boundedWidth = Math.min(width, 4096);
+  const boundedHeight = Math.min(height, 4096);
+  const upstream = new URL(
+    buildDirectusUpstreamAssetUrl(directusUrl, fileId, boundedWidth, boundedHeight),
+  );
+  return `/api/cms-images/${encodeURIComponent(fileId)}${upstream.search}`;
 };
 
 export const mapImageAsset = (

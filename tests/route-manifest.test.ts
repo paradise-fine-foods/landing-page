@@ -24,8 +24,9 @@ describe('Astro runtime route manifest', () => {
     const projectRoot = join(import.meta.dir, '..');
     const routes = expectedRuntimeRouteFiles();
 
-    expect(routes).toHaveLength(17);
+    expect(routes).toHaveLength(18);
     expect(routes).toContain('src/pages/sitemap.xml.ts');
+    expect(routes).toContain('src/pages/api/cms-images/[id].ts');
     expect(routes).toContain('src/pages/[locale]/products/[slug].astro');
     expect(routes).toContain('src/pages/[locale]/blogs/[slug].astro');
     expect(routes.some((route) => /src\/pages\/(?:en|vi)\//.test(route))).toBe(false);

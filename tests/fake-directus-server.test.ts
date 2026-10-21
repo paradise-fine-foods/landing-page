@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
 import { createCmsQueries } from '../src/lib/cms/queries';
+import { buildDirectusUpstreamAssetUrl } from '../src/lib/cms/directus/assets';
 import { createDirectusCmsClient } from '../src/lib/cms/directus/client';
 import { createCmsRepository, type CmsRequest } from '../src/lib/cms/directus/repository';
 import { createFakeDirectusServer, queryValues } from '../scripts/fake-directus-server.mjs';
@@ -58,7 +59,12 @@ describe('mutable fake Directus release server', () => {
     const dateFiltered = await (await fetch(dateFilteredUrl)).json() as { data: unknown[] };
     expect(dateFiltered.data).toHaveLength(1);
 
-    const asset = await fetch(products[0]!.image.src);
+    const asset = await fetch(buildDirectusUpstreamAssetUrl(
+      server.url,
+      'file-product',
+      products[0]!.image.width,
+      products[0]!.image.height,
+    ));
     expect(asset.status).toBe(200);
     expect(asset.headers.get('content-type')).toBe('image/png');
     const image = new Uint8Array(await asset.arrayBuffer());

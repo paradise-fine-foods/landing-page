@@ -73,7 +73,7 @@ describe('Directus presentation mappers', () => {
     });
     expect(product.benefits).toEqual(['Lợi ích thứ nhất', 'Lợi ích thứ hai']);
     expect(product.image).toEqual({
-      src: 'https://cms.example.com/assets/file-product?width=1200&height=900&fit=cover&format=webp',
+      src: '/api/cms-images/file-product?width=1200&height=900&fit=cover&format=webp',
       width: 1200,
       height: 900,
       alt: 'Bơ lát lên men',
@@ -192,6 +192,21 @@ describe('Directus presentation mappers', () => {
 
     expect(() => mapProduct(missingDimensions, 'en', directusUrl)).toThrow(CmsDataError);
     expect(() => mapProduct(missingAlt, 'en', directusUrl)).toThrow(CmsDataError);
+  });
+
+  test('caps proxy variants while retaining oversized CMS intrinsic dimensions', () => {
+    const large = {
+      ...structuredClone(fixtureProduct),
+      image: { ...fixtureProduct.image, width: 6000, height: 5000 },
+    };
+    const product = mapProduct(large, 'en', directusUrl);
+
+    expect(product.image).toEqual({
+      src: '/api/cms-images/file-product?width=4096&height=4096&fit=cover&format=webp',
+      width: 6000,
+      height: 5000,
+      alt: 'Cultured butter sheet',
+    });
   });
 });
 

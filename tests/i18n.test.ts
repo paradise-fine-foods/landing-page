@@ -152,6 +152,16 @@ test('buildMeta returns canonical and reciprocal alternates', () => {
     alternateLocale: 'en_US',
     image: 'https://paradisefinefoods.com/images/butter.webp',
   });
+  expect(buildMeta({
+    site: 'https://paradisefinefoods.com',
+    locale: 'en',
+    title: 'Product',
+    description: 'Product detail',
+    pathname: '/en/products/butter/',
+    image: '/api/cms-images/file-product?width=1200&height=900&fit=cover&format=webp',
+  }).openGraph.image).toBe(
+    'https://paradisefinefoods.com/api/cms-images/file-product?width=1200&height=900&fit=cover&format=webp',
+  );
 
   const layout = readFileSync(join(import.meta.dir, '..', 'src/layouts/SiteLayout.astro'), 'utf8');
   expect(layout).toContain('<meta property="og:locale:alternate" content={meta.openGraph.alternateLocale} />');
