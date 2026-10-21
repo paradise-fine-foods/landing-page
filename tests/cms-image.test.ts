@@ -236,4 +236,21 @@ describe('validated cached CMS image delivery', () => {
     expect(preview.headers.get('Cache-Control')).toBe('no-store');
     expect(cache.puts).toHaveLength(0);
   });
+
+  test('preserves no-cache images but returns no-store without caching them', async () => {
+    const cache = new MemoryCache();
+    for (const cacheControl of ['no-cache, max-age=60', 'no-cache="Set-Cookie", max-age=60']) {
+      const response = await handleCmsImage(
+        imageRequest(),
+        'file-product',
+        'https://cms.test',
+        asFetcher(async () => imageResponse({ 'Cache-Control': cacheControl })),
+        cache,
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
+    }
+    expect(cache.puts).toHaveLength(0);
+  });
 });

@@ -34,9 +34,9 @@ function safeHeaders(response: Response) {
   return headers;
 }
 
-function hasPrivateCacheDirective(cacheControl: string) {
+function hasRestrictiveCacheDirective(cacheControl: string) {
   return cacheControl.split(',').some((directive) =>
-    /^\s*(?:private|no-store)(?:\s*=|$)/i.test(directive));
+    /^\s*(?:private|no-store|no-cache)(?:\s*=|$)/i.test(directive));
 }
 
 function parseRequest(request: Request, id: string | undefined) {
@@ -136,7 +136,7 @@ export async function handleCmsImage(
   const cachePolicy = upstream.headers.get('Cache-Control')?.toLowerCase() ?? '';
   const publicResponse = image
     && !upstream.headers.has('Set-Cookie')
-    && !hasPrivateCacheDirective(cachePolicy)
+    && !hasRestrictiveCacheDirective(cachePolicy)
     && !parsed.bypassCache;
   if (!publicResponse) return noStore(response);
 
