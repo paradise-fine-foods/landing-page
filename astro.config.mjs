@@ -8,7 +8,7 @@ const buildId = Date.now().toString(36);
 
 // https://astro.build/config
 export default defineConfig({
-  site: 'https://paradisefinefoods.com',
+  site: 'https://paradisefinefoods.com.vn',
   output: 'server',
   adapter: cloudflare({ imageService: 'passthrough' }),
 

@@ -7,8 +7,14 @@ import {
 } from '@/lib/i18n/request-locale';
 
 export const onRequest: MiddlewareHandler = async ({ request }, next) => {
+  const url = new URL(request.url);
+  if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/') {
+    url.pathname = `/${defaultLocale}/`;
+    return withRuntimeCache(request, () => next(url));
+  }
+
   if (shouldRedirectToLocale(request)) {
-    const location = localizedRedirectLocation(new URL(request.url), defaultLocale);
+    const location = localizedRedirectLocation(url, defaultLocale);
 
     return new Response(null, {
       status: 302,

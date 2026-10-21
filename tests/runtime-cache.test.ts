@@ -45,6 +45,8 @@ const request = (path: string, init?: RequestInit) =>
 
 describe('cache eligibility', () => {
   test('accepts anonymous GET and HEAD pages, server islands, and the exact sitemap path', () => {
+    expect(isCacheEligibleRequest(request('/?source=hero'))).toBe(true);
+    expect(isCacheEligibleRequest(request('/', { method: 'HEAD' }))).toBe(true);
     expect(isCacheEligibleRequest(request('/en/products/'))).toBe(true);
     expect(isCacheEligibleRequest(request('/vi/blogs/story/', { method: 'HEAD' }))).toBe(true);
     expect(isCacheEligibleRequest(request('/_server-islands/related?s=x&e=y&p=z'))).toBe(true);
@@ -123,6 +125,40 @@ describe('cache eligibility', () => {
 });
 
 describe('runtime cache behavior', () => {
+  test('serves and stores eligible root requests through the injected cache', async () => {
+    const cache = new PersistingMemoryCache();
+    let renderCount = 0;
+    const render = async () => {
+      renderCount += 1;
+      return new Response('<main>Home</main>', { headers: { 'Content-Type': 'text/html' } });
+    };
+
+    await withRuntimeCache(request('/?source=hero'), render, cache);
+    const hit = await withRuntimeCache(request('/?source=hero'), render, cache);
+
+    expect(await hit.text()).toBe('<main>Home</main>');
+    expect(renderCount).toBe(1);
+    expect(cache.matches).toHaveLength(2);
+    expect(cache.puts).toHaveLength(1);
+  });
+
+  test.each([
+    ['preview', request('/?preview=1')],
+    ['cookie', request('/', { headers: { Cookie: 'session=abc' } })],
+    ['authorization', request('/', { headers: { Authorization: 'Bearer token' } })],
+  ])('bypasses the injected cache for root %s requests', async (_kind, rootRequest) => {
+    const cache = new PersistingMemoryCache();
+    const response = await withRuntimeCache(
+      rootRequest,
+      async () => new Response('<main>Private</main>', { headers: { 'Content-Type': 'text/html' } }),
+      cache,
+    );
+
+    expect(await response.text()).toBe('<main>Private</main>');
+    expect(cache.matches).toHaveLength(0);
+    expect(cache.puts).toHaveLength(0);
+  });
+
   test('returns a cached response without rendering', async () => {
     const cache = new MemoryCache();
     cache.response = new Response('<main>Cached</main>', {

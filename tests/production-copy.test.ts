@@ -46,7 +46,7 @@ describe('production-facing copy', () => {
   });
 
   test('uses production identity on the standalone 404 page and canonical origin', () => {
-    expect(source('astro.config.mjs')).toContain("site: 'https://paradisefinefoods.com'");
+    expect(source('astro.config.mjs')).toContain("site: 'https://paradisefinefoods.com.vn'");
     expect(source('src/pages/404.astro')).not.toMatch(nonProductionCopy);
     expect(source('src/pages/404.astro')).not.toContain('demo.paradisefinefoods.com');
   });

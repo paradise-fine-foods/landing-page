@@ -56,6 +56,30 @@ describe('locale redirect decisions', () => {
 });
 
 describe('Astro locale middleware', () => {
+  test.each(['GET', 'HEAD'] as const)('rewrites root %s requests to Vietnamese without redirecting', async (method) => {
+    let destination: unknown;
+    let responseRequest: Request | undefined;
+    const request = new Request('https://paradisefinefoods.com.vn/?source=hero', {
+      method,
+      headers: { 'Accept-Language': 'en-US', 'X-Visit': 'first' },
+    });
+    const response = await onRequest(
+      { request } as never,
+      async (rewrite) => {
+        destination = rewrite;
+        responseRequest = request;
+        return new Response('<html>home</html>', { headers: { 'Content-Type': 'text/html' } });
+      },
+    ) as Response;
+
+    expect(String(destination)).toBe('https://paradisefinefoods.com.vn/vi/?source=hero');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Location')).toBeNull();
+    expect(responseRequest?.method).toBe(method);
+    expect(responseRequest?.headers.get('X-Visit')).toBe('first');
+    expect(responseRequest?.headers.get('Accept-Language')).toBe('en-US');
+  });
+
   test('returns the complete locale redirect response without rendering', async () => {
     let rendered = false;
     const request = new Request('https://paradisefinefoods.com/contact/?source=hero', {

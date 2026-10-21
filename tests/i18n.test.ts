@@ -156,3 +156,27 @@ test('buildMeta returns canonical and reciprocal alternates', () => {
   const layout = readFileSync(join(import.meta.dir, '..', 'src/layouts/SiteLayout.astro'), 'utf8');
   expect(layout).toContain('<meta property="og:locale:alternate" content={meta.openGraph.alternateLocale} />');
 });
+
+test('uses the production .com.vn origin for configured canonical URLs and layout fallback', async () => {
+  const config = readFileSync(join(import.meta.dir, '..', 'astro.config.mjs'), 'utf8');
+  const layout = readFileSync(join(import.meta.dir, '..', 'src/layouts/SiteLayout.astro'), 'utf8');
+  const meta = buildMeta({
+    site: 'https://paradisefinefoods.com.vn',
+    locale: 'vi',
+    title: 'Trang chủ',
+    description: 'Thực phẩm Paradise',
+    pathname: '/vi/',
+    alternatePath: '/en/',
+    image: '/images/social.webp',
+  });
+
+  expect(config).toContain("site: 'https://paradisefinefoods.com.vn'");
+  expect(layout).toContain("Astro.site ?? 'https://paradisefinefoods.com.vn'");
+  expect(meta.canonical).toBe('https://paradisefinefoods.com.vn/vi/');
+  expect(meta.alternates).toEqual([
+    { locale: 'en', href: 'https://paradisefinefoods.com.vn/en/' },
+    { locale: 'vi', href: 'https://paradisefinefoods.com.vn/vi/' },
+  ]);
+  expect(meta.openGraph.url).toBe('https://paradisefinefoods.com.vn/vi/');
+  expect(meta.openGraph.image).toBe('https://paradisefinefoods.com.vn/images/social.webp');
+});
