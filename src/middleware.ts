@@ -6,11 +6,13 @@ import {
   shouldRedirectToLocale,
 } from '@/lib/i18n/request-locale';
 
-export const onRequest: MiddlewareHandler = async ({ request }, next) => {
+export const onRequest: MiddlewareHandler = async ({ request, locals }, next) => {
   const url = new URL(request.url);
+  const { cfContext } = locals;
+  const waitUntil = cfContext?.waitUntil.bind(cfContext);
   if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/') {
     url.pathname = `/${defaultLocale}/`;
-    return withRuntimeCache(request, () => next(url));
+    return withRuntimeCache(request, () => next(url), undefined, waitUntil);
   }
 
   if (shouldRedirectToLocale(request)) {
@@ -25,5 +27,5 @@ export const onRequest: MiddlewareHandler = async ({ request }, next) => {
     });
   }
 
-  return withRuntimeCache(request, next);
+  return withRuntimeCache(request, next, undefined, waitUntil);
 };

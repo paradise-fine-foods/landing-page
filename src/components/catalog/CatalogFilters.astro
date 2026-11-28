@@ -61,15 +61,16 @@ const initialCountText = `${initialCount} ${initialCount === 1 ? copy.resultSing
   const catalogs = document.querySelectorAll<HTMLElement>('[data-catalog]');
   for (const catalog of catalogs) {
     const search = catalog.querySelector<HTMLInputElement>('[data-filter-search]');
-    const category = catalog.querySelector<HTMLSelectElement>('[data-filter-category]');
-    const brand = catalog.querySelector<HTMLSelectElement>('[data-filter-brand]');
-    const application = catalog.querySelector<HTMLSelectElement>('[data-filter-application]');
+    const category = catalog.querySelector('[data-filter-category]');
+    const brand = catalog.querySelector('[data-filter-brand]');
+    const application = catalog.querySelector('[data-filter-application]');
     const resultCount = catalog.querySelector<HTMLElement>('[data-result-count]');
     const emptyState = catalog.querySelector<HTMLElement>('[data-empty-state]');
     const resetButtons = [...catalog.querySelectorAll<HTMLButtonElement>('[data-reset-filters]')];
     const cards = [...catalog.querySelectorAll<HTMLElement>('[data-product-card]')];
 
-    if (!search || !category || !brand || !application || !resultCount || !emptyState || resetButtons.length === 0) continue;
+    if (!search || !resultCount || !emptyState || resetButtons.length === 0) continue;
+    if (!(category instanceof HTMLSelectElement) || !(brand instanceof HTMLSelectElement) || !(application instanceof HTMLSelectElement)) continue;
 
     const records: CatalogFilterRecord[] = cards.map((card) => ({
       id: card.dataset.productId ?? '',

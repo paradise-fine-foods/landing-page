@@ -125,6 +125,36 @@ describe('cache eligibility', () => {
 });
 
 describe('runtime cache behavior', () => {
+  test('returns cold HTML while the Worker finishes storing it in the background', async () => {
+    let finishPut!: () => void;
+    const pendingPut = new Promise<void>((resolve) => { finishPut = resolve; });
+    const cache = new MemoryCache();
+    cache.put = async (key, response) => {
+      await pendingPut;
+      cache.puts.push({ request: key, response });
+    };
+    const background: Promise<unknown>[] = [];
+    const response = withRuntimeCache(
+      request('/'),
+      async () => new Response('<main>Home</main>', { headers: { 'Content-Type': 'text/html' } }),
+      cache,
+      (work: Promise<unknown>) => { background.push(work); },
+    );
+
+    try {
+      const first = await Promise.race([response, Bun.sleep(50).then(() => 'cache write blocked HTML')]);
+      expect(first).toBeInstanceOf(Response);
+      if (first instanceof Response) expect(await first.text()).toBe('<main>Home</main>');
+      expect(background).toHaveLength(1);
+      expect(cache.puts).toHaveLength(0);
+    } finally {
+      finishPut();
+      await response;
+      await Promise.all(background);
+    }
+    expect(await cache.puts[0]?.response.text()).toBe('<main>Home</main>');
+  });
+
   test('serves and stores eligible root requests through the injected cache', async () => {
     const cache = new PersistingMemoryCache();
     let renderCount = 0;
@@ -211,6 +241,38 @@ describe('runtime cache behavior', () => {
     expect(cache.puts[0]?.response.headers.get('CDN-Cache-Control')).toBeNull();
     expect(await cache.puts[0]?.response.text()).toBe('<main>Products</main>');
   });
+
+  test('renders and returns public HTML when the cache lookup and storage fail', async () => {
+    const cache = new MemoryCache();
+    cache.match = async () => { throw new Error('cache lookup unavailable'); };
+    cache.put = () => { throw new Error('cache storage unavailable'); };
+    const scheduled: Promise<void>[] = [];
+    const response = await withRuntimeCache(
+      request('/en/'),
+      async () => new Response('<main>Fresh</main>', { headers: { 'Content-Type': 'text/html' } }),
+      cache,
+      (write) => { scheduled.push(write); },
+    );
+    expect(await response.text()).toBe('<main>Fresh</main>');
+    expect(scheduled).toHaveLength(1);
+    await Promise.all(scheduled);
+  });
+
+  test.each(['private, max-age=60', 'no-store', 'no-cache="Set-Cookie"'])(
+    'preserves explicit %s and declines to store the response',
+    async (cacheControl) => {
+      const cache = new MemoryCache();
+      const response = await withRuntimeCache(
+        request('/en/'),
+        async () => new Response('<main>Fresh</main>', {
+          headers: { 'Content-Type': 'text/html', 'Cache-Control': cacheControl },
+        }),
+        cache,
+      );
+      expect(response.headers.get('Cache-Control')).toBe(cacheControl);
+      expect(cache.puts).toHaveLength(0);
+    },
+  );
 
   test('does not look up or store bypassed requests', async () => {
     const cache = new MemoryCache();

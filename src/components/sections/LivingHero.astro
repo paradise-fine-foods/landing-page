@@ -3,6 +3,7 @@ import type { FeaturedContent } from "@/lib/cms/types";
 import type { UiCopy } from "@/lib/i18n/ui";
 import ButtonLink from "@/components/global/ButtonLink.astro";
 import Icon from "@/components/global/Icon.astro";
+import { formatProductStorage } from "@/lib/catalog/product-metadata";
 
 interface Props {
   copy: UiCopy["hero"];
@@ -19,7 +20,7 @@ const metadata = [
   { label: copy.packFormat, value: product.packFormat, icon: "lucide:package" },
   {
     label: copy.storage,
-    value: `${product.storage.label} · ${product.storage.temperature}`,
+    value: formatProductStorage(product.storage),
     icon: "lucide:snowflake",
   },
 ];
@@ -53,15 +54,13 @@ const metadata = [
       {
         metadata.map(({ label, value, icon }) => (
           <div class="living-hero__fact">
-            <span class="living-hero__fact-icon">
-              <Icon name={icon} size="1.25em" />
-            </span>
-            <div class="living-hero__fact-copy">
-              <>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </>
-            </div>
+            <dt>
+              <span class="living-hero__fact-icon" aria-hidden="true">
+                <Icon name={icon} size="1.25em" />
+              </span>
+              {label}
+            </dt>
+            <dd>{value}</dd>
           </div>
         ))
       }
@@ -152,7 +151,7 @@ const metadata = [
     z-index: 2;
   }
   .living-hero__fact {
-    align-items: center;
+    align-content: center;
     background: var(--color-glass-surface);
     -webkit-backdrop-filter: blur(var(--blur-glass));
     backdrop-filter: blur(var(--blur-glass));
@@ -160,11 +159,12 @@ const metadata = [
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-glass);
     display: grid;
-    gap: var(--space-2);
-    grid-template-columns: auto 1fr;
+    column-gap: var(--space-2);
+    grid-template-columns: 2rem minmax(0, 1fr);
     min-block-size: 3rem;
     min-inline-size: 0;
     padding: var(--space-2);
+    position: relative;
   }
   .living-hero__fact-icon {
     align-items: center;
@@ -172,13 +172,16 @@ const metadata = [
     border-radius: 50%;
     color: var(--color-paradise-orange);
     display: inline-flex;
-    flex: 0 0 2rem;
     block-size: 2rem;
     inline-size: 2rem;
+    inset-block: 0;
+    inset-inline-start: var(--space-2);
     justify-content: center;
+    margin-block: auto;
+    position: absolute;
   }
-  .living-hero__fact-copy {
-    min-inline-size: 0;
+  .living-hero__fact > :is(dt, dd) {
+    grid-column: 2;
   }
   .living-hero__metadata dt {
     color: var(--color-utility-grey);

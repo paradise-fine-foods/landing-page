@@ -37,9 +37,9 @@ const request = (method: string, body?: unknown) =>
 
 describe('enquiry proxy endpoint', () => {
   test('declares runtime contracts without secret defaults', async () => {
-    const envTypes = await readFile(new URL('../src/env.d.ts', import.meta.url), 'utf8');
+    const envTypes = await readFile(new URL('../src/lib/runtime/env.ts', import.meta.url), 'utf8');
     for (const name of ['FORM_SUBMISSION_SECRET', 'GOOGLE_SERVICE_ACCOUNT_EMAIL', 'GOOGLE_PRIVATE_KEY', 'GOOGLE_SHEET_ID']) {
-      expect(envTypes).toContain(`readonly ${name}: string;`);
+      expect(envTypes).toContain(`readonly ${name}?: string;`);
       expect(envTypes).not.toMatch(new RegExp(`${name}\\s*=`));
     }
   });
@@ -73,10 +73,10 @@ describe('enquiry proxy endpoint', () => {
     expect(payload.ok).toBe(true);
     expect(payload.reference).toMatch(/^PFF-[A-Z0-9]{8}$/);
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.input).toBe('https://sheets.googleapis.com/v4/spreadsheets/spreadsheet-id/values/General%20Enquiries!A%3AL:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS');
+    expect(calls[0]?.input).toBe('https://sheets.googleapis.com/v4/spreadsheets/spreadsheet-id/values/General%20Enquiries!A%3AL:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS');
     expect(new Headers(calls[0]?.init?.headers).get('Authorization')).toBe('Bearer google-access-token');
     expect(calls[0]?.init?.method).toBe('POST');
-    const body = JSON.parse(String(calls[0]?.init?.body)) as { values: string[][] };
+    const body = JSON.parse(String(calls[0]?.init?.body)) as { values: (string | boolean)[][] };
     expect(body.values[0]).toEqual([
       payload.reference,
       'en',
@@ -88,7 +88,7 @@ describe('enquiry proxy endpoint', () => {
       'retail',
       'Details please',
       '',
-      'TRUE',
+      true,
       expect.any(String),
     ]);
   });
@@ -123,15 +123,15 @@ describe('enquiry proxy endpoint', () => {
     expect(customer.status).toBe(200);
     expect(supplier.status).toBe(200);
     expect(calls.map(({ input }) => input)).toEqual([
-      'https://sheets.googleapis.com/v4/spreadsheets/spreadsheet-id/values/Customer%20Enquiries!A%3AL:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS',
-      'https://sheets.googleapis.com/v4/spreadsheets/spreadsheet-id/values/Supplier%20Enquiries!A%3AM:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS',
+      'https://sheets.googleapis.com/v4/spreadsheets/spreadsheet-id/values/Customer%20Enquiries!A%3AL:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',
+      'https://sheets.googleapis.com/v4/spreadsheets/spreadsheet-id/values/Supplier%20Enquiries!A%3AM:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',
     ]);
-    const supplierBody = JSON.parse(String(calls[1]?.init?.body)) as { values: string[][] };
+    const supplierBody = JSON.parse(String(calls[1]?.init?.body)) as { values: (string | boolean)[][] };
     expect(supplierBody.values[0]?.slice(8, 12)).toEqual([
       'Details please',
       'Cream and butter',
       '2-6 C',
-      'TRUE',
+      true,
     ]);
   });
 
@@ -139,6 +139,25 @@ describe('enquiry proxy endpoint', () => {
     const calls: unknown[] = [];
     const response = await handleEnquiry(
       request('POST', { ...validInput, email: 'bad' }),
+      runtimeEnv,
+      async (...args) => { calls.push(args); return new Response(); },
+      async () => 'unused-token',
+    );
+    expect(response.status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  test.each([
+    ['null', null],
+    ['missing fields', {}],
+    ['wrong field type', { ...validInput, phone: 900 }],
+    ['unsupported locale', { ...validInput, locale: 'fr' }],
+    ['unsupported mode', { ...validInput, mode: 'unknown' }],
+    ['non-boolean consent', { ...validInput, consent: 'false' }],
+  ])('rejects %s as a client error without forwarding', async (_case, body) => {
+    const calls: unknown[] = [];
+    const response = await handleEnquiry(
+      request('POST', body),
       runtimeEnv,
       async (...args) => { calls.push(args); return new Response(); },
       async () => 'unused-token',

@@ -6,6 +6,8 @@ export type ContactMode = (typeof contactModes)[number];
 export const isContactMode = (value: unknown): value is ContactMode =>
   typeof value === 'string' && contactModes.includes(value as ContactMode);
 
+export const requiresEnquiryInterest = (mode: EnquiryMode | undefined) => mode !== 'general';
+
 export interface EnquiryModeCopy {
   eyebrow: string;
   title: string;

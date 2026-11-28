@@ -3,15 +3,11 @@ import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import icon from 'astro-icon';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createServer, type ViteDevServer } from 'vite';
-
-import { resolveConfig } from '../node_modules/astro/dist/core/config/config.js';
-import { createSettings } from '../node_modules/astro/dist/core/config/settings.js';
-import { AstroLogger } from '../node_modules/astro/dist/core/logger/core.js';
-import { runHookConfigSetup } from '../node_modules/astro/dist/integrations/hooks.js';
-import astroPlugin from '../node_modules/astro/dist/vite-plugin-astro/index.js';
+import type { ViteDevServer } from 'vite';
+import { createComponentTestServer } from './fixtures/astro-component-server';
 import { thumbnailAssetUrl } from '../src/lib/cms/directus/assets';
 import { getProductCardMetadata } from '../src/lib/catalog/product-card';
+import { formatProductStorage } from '../src/lib/catalog/product-metadata';
 import { getBlogPosts, getBrands, getCategories, getGlobalSettings, getProducts, getRecipes } from './fixtures/directus';
 import { ui } from '../src/lib/i18n/ui';
 
@@ -20,18 +16,7 @@ const source = (path: string) => readFileSync(join(root, path), 'utf8');
 let vite: ViteDevServer;
 
 beforeAll(async () => {
-  const { astroConfig } = await resolveConfig({ root, configFile: false, integrations: [icon()] }, 'dev');
-  let settings = await createSettings(astroConfig, 'silent', root);
-  const logger = new AstroLogger({ level: 'silent', destination: { write: () => undefined } });
-  settings = await runHookConfigSetup({ settings, command: 'dev', logger });
-  vite = await createServer({
-    root,
-    appType: 'custom',
-    logLevel: 'silent',
-    server: { middlewareMode: true },
-    resolve: { alias: { '@': join(root, 'src') } },
-    plugins: [...(settings.config.vite.plugins ?? []), astroPlugin({ settings, logger })],
-  });
+  vite = await createComponentTestServer(root, [icon()]);
 }, 20_000);
 
 afterAll(async () => {
@@ -42,6 +27,15 @@ const component = async (path: string) => (await vite.ssrLoadModule(path)).defau
 const visibleText = (html: string) => html.replace(/<[^>]*>/g, ' ');
 
 describe('ProductCard metadata', () => {
+  test.each([
+    ['Chilled', '2–6 °C', 'Chilled · 2–6 °C'],
+    ['Chilled', '', 'Chilled'],
+    ['', '2–6 °C', '2–6 °C'],
+    [' ', '', '—'],
+  ])('formats the storage label %j and temperature %j without dangling punctuation', (label, temperature, expected) => {
+    expect(formatProductStorage({ label, temperature })).toBe(expected);
+  });
+
   test('renders localized application options instead of UUIDs in filters, cards, and details', async () => {
     const base = (await getProducts('en'))[0]!;
     const applicationId = '8c60be88-16e5-4a11-b984-c433bf1c9172';

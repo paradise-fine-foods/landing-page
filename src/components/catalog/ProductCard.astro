@@ -2,6 +2,7 @@
 import type { Product } from '@/lib/cms/types';
 import type { Locale } from '@/lib/i18n/types';
 import { getProductCardMetadata } from '@/lib/catalog/product-card';
+import { formatProductStorage } from '@/lib/catalog/product-metadata';
 import { thumbnailAssetUrl } from '@/lib/cms/directus/assets';
 import { localizedPath } from '@/lib/i18n/routes';
 import { ui } from '@/lib/i18n/ui';
@@ -26,7 +27,7 @@ const categoryApplications = getProductCardMetadata(product);
   <dl class="product-card__specs">
     {categoryApplications.length > 0 && <div><dt>{ui[locale].product.category}</dt><dd>{categoryApplications.join(' · ')}</dd></div>}
     <div><dt>{ui[locale].product.origin}</dt><dd>{product.origin}</dd></div>
-    <div><dt>{ui[locale].product.storage}</dt><dd>{product.storage.label} · {product.storage.temperature}</dd></div>
+    <div><dt>{ui[locale].product.storage}</dt><dd>{formatProductStorage(product.storage)}</dd></div>
   </dl>
   <a class="product-card__link" href={href}>{ui[locale].product.viewDetails}<Icon name="lucide:arrow-right" size="1.05em" /></a>
 </article>

@@ -2,12 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createServer, type ViteDevServer } from 'vite';
-
-import { resolveConfig } from '../node_modules/astro/dist/core/config/config.js';
-import { createSettings } from '../node_modules/astro/dist/core/config/settings.js';
-import { AstroLogger } from '../node_modules/astro/dist/core/logger/core.js';
-import astroPlugin from '../node_modules/astro/dist/vite-plugin-astro/index.js';
+import type { ViteDevServer } from 'vite';
+import { createComponentTestServer } from './fixtures/astro-component-server';
 import {
   loadRelatedProducts,
   type RelatedProductCriteria,
@@ -21,19 +17,7 @@ const source = (path: string) => readFileSync(join(root, path), 'utf8');
 let vite: ViteDevServer;
 
 beforeAll(async () => {
-  const { astroConfig } = await resolveConfig({ root, configFile: false }, 'dev');
-  const settings = await createSettings(astroConfig, 'silent', root);
-  const logger = new AstroLogger({
-    level: 'silent',
-    destination: { write: () => undefined },
-  });
-  vite = await createServer({
-    root,
-    appType: 'custom',
-    logLevel: 'silent',
-    server: { middlewareMode: true },
-    plugins: astroPlugin({ settings, logger }),
-  });
+  vite = await createComponentTestServer(root);
 });
 
 afterAll(async () => {

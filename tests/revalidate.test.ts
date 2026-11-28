@@ -27,17 +27,15 @@ describe('CMS revalidation endpoint', () => {
     const packageJson = JSON.parse(
       await readFile(new URL('../package.json', import.meta.url), 'utf8'),
     ) as { dependencies?: Record<string, string> };
-    const envTypes = await readFile(new URL('../src/env.d.ts', import.meta.url), 'utf8');
+    const envTypes = await readFile(new URL('../src/lib/runtime/env.ts', import.meta.url), 'utf8');
 
     expect(packageJson.dependencies).toHaveProperty('@directus/sdk');
     expect(packageJson.dependencies).toHaveProperty('sanitize-html');
-    for (const name of [
-      'DIRECTUS_URL',
-      'CMS_REVALIDATE_SECRET',
-      'CLOUDFLARE_ZONE_ID',
-      'CLOUDFLARE_PURGE_TOKEN',
-    ]) {
+    for (const name of ['DIRECTUS_URL', 'CLOUDFLARE_ZONE_ID']) {
       expect(envTypes).toContain(`readonly ${name}: string;`);
+    }
+    for (const name of ['CMS_REVALIDATE_SECRET', 'CLOUDFLARE_PURGE_TOKEN']) {
+      expect(envTypes).toContain(`readonly ${name}?: string;`);
       expect(envTypes).not.toMatch(new RegExp(`${name}\\s*=`));
     }
   });

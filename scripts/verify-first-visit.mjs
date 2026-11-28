@@ -5,10 +5,12 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve, sep } from 'node:path';
 import { createFakeDirectusServer } from './fake-directus-server.mjs';
+import { verifyHtmlResponse, verifyReciprocalSeo } from './release-gates.mjs';
 
 const projectRoot = resolve(import.meta.dirname, '..');
 const distDir = join(projectRoot, 'dist');
 const config = join(distDir, 'server', 'wrangler.json');
+const fixtureAdminSecret = 'worker-smoke-fixture-only';
 const node = Bun.which('node');
 if (!node) throw new Error('Node.js is required to run the Wrangler fixture smoke.');
 if (!existsSync(config)) throw new Error(`Built Worker config was not found at ${config}.`);
@@ -38,7 +40,7 @@ try {
       server.close((error) => error ? reject(error) : resolvePort(allocatedPort));
     });
   });
-  directus = await createFakeDirectusServer({ adminSecret: 'task3-fixture-only' });
+  directus = await createFakeDirectusServer({ adminSecret: fixtureAdminSecret });
   const baseUrl = `http://127.0.0.1:${port}`;
   persistDir = mkdtempSync(join(tmpdir(), `finefoods-task3-${randomUUID()}-`));
   worker = Bun.spawn([
@@ -99,6 +101,23 @@ try {
   if (root.status !== 200 || root.headers.has('location') || !rootHtml.includes('Nội dung CMS lúc chạy')) {
     throw new Error(`GET / did not render the Vietnamese home page in place (status ${root.status}).`);
   }
+  const [rootHead] = rootHtml.split('</head>', 1);
+  const rootStyles = [...rootHead.matchAll(/<style\b[^>]*>(.*?)<\/style>/gs)].map(([, css]) => css).join('\n');
+  if (/<link\b[^>]*\brel="stylesheet"/.test(rootHead) || !rootStyles.includes('.living-hero')) {
+    throw new Error('GET / must deliver its hero and page styles in the initial HTML without blocking stylesheet requests.');
+  }
+  for (const subset of ['latin', 'vietnamese']) {
+    const fontUrl = rootStyles.match(new RegExp(`/[^()"'\\s]*nunito-${subset}-wght-normal[^()"'\\s]*\\.woff2`))?.[0];
+    const font = fontUrl && await fetchLocal(fontUrl);
+    if (!font || font.status !== 200 || !font.headers.get('content-type')?.includes('font/woff2')) {
+      throw new Error(`GET / must reference a served Nunito variable font for the ${subset} subset.`);
+    }
+    await font.body?.cancel();
+  }
+  const heroTerms = rootHtml.match(/<div class="living-hero__fact"[^>]*>\s*<dt\b[^>]*>.*?<\/dt>\s*<dd\b[^>]*>/gs);
+  if (heroTerms?.length !== 4 || !/<a\b[^>]*class="language-switcher"[^>]*aria-label="English"/.test(rootHtml)) {
+    throw new Error('GET / must expose four semantic hero facts and a named language switch.');
+  }
   const head = await fetchLocal('/', { method: 'HEAD' });
   if (head.status !== 200 || head.headers.has('location') || (await head.arrayBuffer()).byteLength !== 0) {
     throw new Error(`HEAD / did not render the Vietnamese home page in place (status ${head.status}).`);
@@ -133,6 +152,38 @@ try {
   const invalidImage = await fetchLocal(`/api/cms-images/invalid%21?${dimensions}`);
   if (invalidImage.status !== 400) throw new Error(`Invalid proxy request returned ${invalidImage.status}, expected 400.`);
   console.log('Built Worker fixture smoke: GET / and HEAD / are 200 without Location; /vi/, /en/, and detail render; canonical is .com.vn; valid proxy bytes match fixture and invalid proxy is 400.');
+
+  const setFixtureState = async (path, body) => {
+    const response = await fetch(new URL(path, directus.url), {
+      method: 'POST',
+      headers: { 'X-Release-Secret': fixtureAdminSecret, 'Content-Type': 'application/json' },
+      body,
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (response.status !== 204) throw new Error(`Fixture change ${path} returned ${response.status}.`);
+  };
+  const assertHtml = async (path, expected) => {
+    const response = await fetchLocal(path);
+    const failures = await verifyHtmlResponse(response, expected);
+    if (failures.length) throw new Error(`${path} ${failures.join(', ')}.`);
+    return response.text();
+  };
+  await assertHtml('/en/products/worker-smoke-missing/', { expectedStatus: 404, noindex: true });
+  await setFixtureState('/__test/mutate');
+  for (const pair of [
+    { en: ['/en/products/task9-product-after-build/', 'Task 9 Product After Build'], vi: ['/vi/products/san-pham-task9-sau-build/', 'Sản Phẩm Task 9 Sau Build'] },
+    { en: ['/en/blogs/task9-blog-after-build/', 'Task 9 Blog After Build'], vi: ['/vi/blogs/bai-viet-task9-sau-build/', 'Bài Viết Task 9 Sau Build'] },
+  ]) {
+    const origin = 'https://paradisefinefoods.com.vn';
+    const canonicals = { en: origin + pair.en[0], vi: origin + pair.vi[0] };
+    const [english, vietnamese] = await Promise.all(['en', 'vi'].map((lang) =>
+      assertHtml(pair[lang][0], { lang, primaryText: pair[lang][1], canonical: canonicals[lang] })));
+    const seoFailures = verifyReciprocalSeo(english, vietnamese, canonicals);
+    if (seoFailures.length) throw new Error(seoFailures.join(', '));
+  }
+  await setFixtureState('/__test/outage', JSON.stringify({ enabled: true }));
+  await assertHtml('/en/?preview=worker-smoke-outage', { expectedStatus: 503, noindex: true });
+  console.log('Built Worker fixture smoke: unknown detail is 404, runtime publication works in both locales, and a CMS outage returns a no-store, noindex 503.');
 } finally {
   const cleanupErrors = [];
   const cleanup = async (label, action) => {

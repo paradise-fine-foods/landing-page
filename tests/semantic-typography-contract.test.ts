@@ -21,10 +21,10 @@ describe('semantic typography contracts', () => {
       .toContain('.catalog-empty h2 { font-size: var(--text-h2); }');
   });
 
-  test('loads the Nunito 600 face required by the 404 controls', () => {
+  test('loads the variable Nunito face for the 404 controls', () => {
     const page = source('src/pages/404.astro');
 
-    expect(page).toContain("import '@fontsource/nunito/600.css';");
+    expect(page).toContain("import '@fontsource-variable/nunito/wght.css';");
     expect(page).toContain('font-weight: 600');
   });
 });

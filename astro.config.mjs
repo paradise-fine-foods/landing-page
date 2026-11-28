@@ -25,6 +25,10 @@ export default defineConfig({
   },
   integrations: [icon()],
   vite: {
+    build: {
+      // Keep small page styles in the document so a fresh visit can paint without a CSS round trip.
+      assetsInlineLimit: (filePath, content) => filePath.endsWith('.css') ? content.length <= 24 * 1024 : undefined,
+    },
     define: {
       'import.meta.env.BUILD_ID': JSON.stringify(buildId),
     },

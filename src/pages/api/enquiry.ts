@@ -1,17 +1,17 @@
 import type { APIRoute } from 'astro';
 import { getRuntimeEnv, type RuntimeEnv } from '@/lib/runtime/env';
 import type { EnquiryInput } from '@/lib/enquiry/types';
-import { validateEnquiry } from '@/lib/enquiry/validation';
+import { isEnquiryInput, validateEnquiry } from '@/lib/enquiry/validation';
 
-export type EnquiryRuntimeEnv = RuntimeEnv & {
-  FORM_SUBMISSION_SECRET: string;
-  GOOGLE_SERVICE_ACCOUNT_EMAIL: string;
-  GOOGLE_PRIVATE_KEY: string;
-  GOOGLE_SHEET_ID: string;
-};
+export type EnquiryRuntimeEnv = RuntimeEnv;
+
+type ConfiguredSheetsEnv = EnquiryRuntimeEnv & Required<Pick<
+  EnquiryRuntimeEnv,
+  'GOOGLE_SERVICE_ACCOUNT_EMAIL' | 'GOOGLE_PRIVATE_KEY' | 'GOOGLE_SHEET_ID'
+>>;
 
 type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
-type TokenProvider = (env: EnquiryRuntimeEnv, fetcher: Fetcher) => Promise<string>;
+type TokenProvider = (env: ConfiguredSheetsEnv, fetcher: Fetcher) => Promise<string>;
 
 const sheetsScope = 'https://www.googleapis.com/auth/spreadsheets';
 const sheetRanges = {
@@ -52,6 +52,12 @@ function configured(value: string | undefined): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function hasSheetsConfig(env: EnquiryRuntimeEnv): env is ConfiguredSheetsEnv {
+  return configured(env.GOOGLE_SERVICE_ACCOUNT_EMAIL)
+    && configured(env.GOOGLE_PRIVATE_KEY)
+    && configured(env.GOOGLE_SHEET_ID);
+}
+
 function base64Url(input: string | ArrayBuffer) {
   const bytes = typeof input === 'string'
     ? new TextEncoder().encode(input)
@@ -75,7 +81,7 @@ function pemToArrayBuffer(pem: string) {
   return bytes.buffer;
 }
 
-async function signJwt(env: EnquiryRuntimeEnv) {
+async function signJwt(env: ConfiguredSheetsEnv) {
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: 'RS256', typ: 'JWT' };
   const payload = {
@@ -101,7 +107,7 @@ async function signJwt(env: EnquiryRuntimeEnv) {
   return `${unsigned}.${base64Url(signature)}`;
 }
 
-async function getGoogleAccessToken(env: EnquiryRuntimeEnv, fetcher: Fetcher) {
+async function getGoogleAccessToken(env: ConfiguredSheetsEnv, fetcher: Fetcher) {
   const assertion = await signJwt(env);
   const response = await fetcher('https://oauth2.googleapis.com/token', {
     method: 'POST',
@@ -142,7 +148,7 @@ function enquiryRow(input: EnquiryInput, reference: string) {
       input.message,
       input.productRange ?? '',
       input.temperature ?? '',
-      input.consent ? 'TRUE' : 'FALSE',
+      input.consent,
       submittedAt,
     ];
   }
@@ -158,7 +164,7 @@ function enquiryRow(input: EnquiryInput, reference: string) {
     input.interest,
     input.message,
     input.productId ?? '',
-    input.consent ? 'TRUE' : 'FALSE',
+    input.consent,
     submittedAt,
   ];
 }
@@ -171,13 +177,7 @@ export async function handleEnquiry(
 ) {
   if (request.method !== 'POST') return methodNotAllowed();
 
-  if (
-    !configured(env.GOOGLE_SERVICE_ACCOUNT_EMAIL)
-    || !configured(env.GOOGLE_PRIVATE_KEY)
-    || !configured(env.GOOGLE_SHEET_ID)
-  ) {
-    return unavailable();
-  }
+  if (!hasSheetsConfig(env)) return unavailable();
 
   let body: unknown;
   try {
@@ -186,7 +186,8 @@ export async function handleEnquiry(
     return invalid('Invalid request body.');
   }
 
-  const validation = validateEnquiry(body as EnquiryInput);
+  if (!isEnquiryInput(body)) return invalid('Invalid submission.');
+  const validation = validateEnquiry(body);
   if (!validation.ok) return invalid('Invalid submission.');
 
   const reference = createReference();
@@ -195,7 +196,7 @@ export async function handleEnquiry(
     const accessToken = await tokenProvider(env, fetcher);
     const mode = validation.value.mode ?? 'general';
     const range = encodeURIComponent(sheetRanges[mode]);
-    response = await fetcher(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(env.GOOGLE_SHEET_ID)}/values/${range}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`, {
+    response = await fetcher(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(env.GOOGLE_SHEET_ID)}/values/${range}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${accessToken}`,
@@ -220,7 +221,7 @@ export async function handleEnquiry(
 
 export const POST: APIRoute = async ({ request }) => {
   try {
-    return await handleEnquiry(request, await getRuntimeEnv() as EnquiryRuntimeEnv, fetch);
+    return await handleEnquiry(request, await getRuntimeEnv(), fetch);
   } catch {
     return unavailable();
   }

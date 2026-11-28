@@ -21,8 +21,6 @@ import {
   fixtureRepository,
   fixtureRecipe,
   getGlobalSettings,
-  getLatestRecipes,
-  getRecipeBySlug,
   getRecipes,
 } from './fixtures/directus';
 

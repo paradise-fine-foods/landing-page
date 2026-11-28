@@ -64,7 +64,7 @@ describe('Astro locale middleware', () => {
       headers: { 'Accept-Language': 'en-US', 'X-Visit': 'first' },
     });
     const response = await onRequest(
-      { request } as never,
+      { request, locals: {} } as never,
       async (rewrite) => {
         destination = rewrite;
         responseRequest = request;
@@ -86,7 +86,7 @@ describe('Astro locale middleware', () => {
       headers: { 'Accept-Language': 'en-US, vi;q=0.8' },
     });
     const response = await onRequest(
-      { request } as never,
+      { request, locals: {} } as never,
       async () => {
         rendered = true;
         return new Response('rendered');
@@ -113,7 +113,7 @@ describe('Astro locale middleware', () => {
     const renderedResponse = new Response('rendered', { status: 207 });
     const request = new Request(`https://paradisefinefoods.com${pathname}`, { method });
     const response = await onRequest(
-      { request } as never,
+      { request, locals: {} } as never,
       async () => {
         renderCount += 1;
         return renderedResponse;

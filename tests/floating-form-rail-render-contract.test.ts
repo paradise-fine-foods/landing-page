@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
+import { ui } from '../src/lib/i18n/ui';
 
 const read = (path: string) => readFile(new URL(path, import.meta.url), 'utf8');
 
@@ -162,15 +163,12 @@ describe('floating form rail rendering contract', () => {
     ]) expect(source).not.toContain(obsolete);
   });
 
-  test('keeps localized accessibility and action copy without visible utility labels', async () => {
-    const source = await read('../src/lib/i18n/ui.ts');
-    expect(source).toContain("toggleOpen: 'Open enquiry options'");
-    expect(source).toContain("toggleClose: 'Close enquiry options'");
-    expect(source).toContain("toggleOpen: 'Mở lựa chọn yêu cầu'");
-    expect(source).toContain("toggleClose: 'Đóng lựa chọn yêu cầu'");
-    expect(source).not.toContain("label: 'Enquire'");
-    expect(source).not.toContain("panelTitle: 'Start a conversation'");
-    expect(source).not.toContain("label: 'Trao đổi'");
-    expect(source).not.toContain("panelTitle: 'Bắt đầu trao đổi'");
+  test('keeps localized accessibility and action copy without visible utility labels', () => {
+    expect(ui.en.floatingRail).toMatchObject({ toggleOpen: 'Open enquiry options', toggleClose: 'Close enquiry options' });
+    expect(ui.vi.floatingRail).toMatchObject({ toggleOpen: 'Mở lựa chọn yêu cầu', toggleClose: 'Đóng lựa chọn yêu cầu' });
+    for (const { floatingRail } of Object.values(ui)) {
+      expect(floatingRail).not.toHaveProperty('label');
+      expect(floatingRail).not.toHaveProperty('panelTitle');
+    }
   });
 });

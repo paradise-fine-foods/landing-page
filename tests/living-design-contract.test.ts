@@ -248,14 +248,14 @@ describe('Precision Supply System identity', () => {
 
   test('uses Nunito for body and navigation while reserving Newsreader for display type', () => {
     const packageJson = source('package.json');
-    expect(packageJson).toContain('@fontsource/nunito');
+    expect(packageJson).toContain('@fontsource-variable/nunito');
     expect(packageJson).not.toContain('@fontsource/be-vietnam-pro');
     for (const file of ['src/layouts/SiteLayout.astro', 'src/pages/404.astro']) {
       expect(source(file)).not.toContain('@fontsource/be-vietnam-pro');
     }
 
     const tokens = source('src/styles/tokens.css');
-    expect(tokens).toContain("--font-body: 'Nunito', system-ui, sans-serif");
+    expect(tokens).toContain("--font-body: 'Nunito Variable', system-ui, sans-serif");
 
     const header = source('src/components/global/Header.astro');
     const navRules = primaryNavRules(header);
@@ -487,7 +487,7 @@ describe('Precision Supply System identity', () => {
     expect(cssRule(hero, '.living-hero__art')).not.toContain('border-inline');
     expect(hero).toMatch(/\.living-hero__image-frame\s*\{[^}]*position: relative/);
     expect(hero).toContain('linear-gradient');
-    expect(hero).toContain('grid-template-columns: auto 1fr');
+    expect(cssRule(hero, '.living-hero__fact')).toContain('grid-template-columns: 2rem minmax(0, 1fr)');
     expect(hero).not.toMatch(/data-living-canvas|<canvas/);
 
     const card = source('src/components/catalog/ProductCard.astro');
@@ -571,10 +571,9 @@ describe('Precision Supply System identity', () => {
 
   test('keeps hero fact tags compact enough to align with buttons', () => {
     const hero = source('src/components/sections/LivingHero.astro');
-    expect(baseCssRule(hero, '.living-hero__fact')).toContain('gap: var(--space-2)');
+    expect(baseCssRule(hero, '.living-hero__fact')).toContain('column-gap: var(--space-2)');
     expect(baseCssRule(hero, '.living-hero__fact')).toContain('min-block-size: 3rem');
     expect(baseCssRule(hero, '.living-hero__fact')).toContain('padding: var(--space-2)');
-    expect(baseCssRule(hero, '.living-hero__fact-icon')).toContain('flex: 0 0 2rem');
     expect(baseCssRule(hero, '.living-hero__fact-icon')).toContain('block-size: 2rem');
     expect(baseCssRule(hero, '.living-hero__fact-icon')).toContain('inline-size: 2rem');
   });

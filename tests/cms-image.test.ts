@@ -99,6 +99,35 @@ describe('validated cached CMS image delivery', () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
   });
 
+  test('returns a cold public image while the Worker finishes storing it', async () => {
+    let finishPut!: () => void;
+    const pendingPut = new Promise<void>((resolve) => { finishPut = resolve; });
+    const cache = new MemoryCache();
+    const store = cache.put.bind(cache);
+    cache.put = async (key, response) => {
+      await pendingPut;
+      await store(key, response);
+    };
+    const background: Promise<void>[] = [];
+    const response = handleCmsImage(
+      imageRequest(), 'file-product', 'https://cms.test', asFetcher(async () => imageResponse()), cache,
+      (write: Promise<void>) => { background.push(write); },
+    );
+
+    try {
+      const first = await Promise.race([response, Bun.sleep(50).then(() => 'cache write blocked image')]);
+      expect(first).toBeInstanceOf(Response);
+      if (first instanceof Response) expect(new Uint8Array(await first.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
+      expect(background).toHaveLength(1);
+      expect(cache.puts).toHaveLength(0);
+    } finally {
+      finishPut();
+      await response;
+      await Promise.all(background);
+    }
+    expect(cache.puts).toHaveLength(1);
+  });
+
   test('serves a valid image when cache lookup rejects', async () => {
     const cache = new MemoryCache();
     cache.match = async () => { throw new Error('cache unavailable'); };

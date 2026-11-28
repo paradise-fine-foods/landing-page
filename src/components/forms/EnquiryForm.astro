@@ -3,7 +3,7 @@ import type { Product } from '@/lib/cms/types';
 import type { UiCopy } from '@/lib/i18n/ui';
 import type { Locale } from '@/lib/i18n/types';
 import type { EnquiryMode } from '@/lib/i18n/ui';
-import { getEnquiryModeCopy } from '@/lib/enquiry/modes';
+import { getEnquiryModeCopy, requiresEnquiryInterest } from '@/lib/enquiry/modes';
 
 interface Props {
   locale: Locale;
@@ -16,6 +16,7 @@ const { locale, products, copy, mode = 'general' } = Astro.props;
 const formCopy = copy.form;
 const modeCopy = getEnquiryModeCopy(locale, mode);
 const requiredDescription = formCopy.requiredNote;
+const interestRequired = requiresEnquiryInterest(mode);
 ---
 
 <section class="enquiry" aria-labelledby="enquiry-title" data-enquiry-root data-mode={mode} data-locale={locale} data-known-products={JSON.stringify(products.map(({ id }) => id))} data-submitting={formCopy.submitting} data-form-error={copy.status.formError} data-unexpected-error={formCopy.unexpectedError}>
@@ -28,7 +29,7 @@ const requiredDescription = formCopy.requiredNote;
 
   <div class="enquiry__panel">
     <p id="enquiry-required-note" class="enquiry__required">{requiredDescription}</p>
-    <form class="enquiry-form" data-enquiry-form novalidate>
+    <form class="enquiry-form" method="post" data-enquiry-form novalidate>
       <div class="field">
         <label for="enquiry-name">{formCopy.name} <span aria-hidden="true">*</span></label>
         <input id="enquiry-name" name="name" type="text" autocomplete="name" aria-required="true" aria-describedby="enquiry-required-note enquiry-name-error" />
@@ -52,8 +53,8 @@ const requiredDescription = formCopy.requiredNote;
       </div>
 
       <div class="field field--wide">
-        <label for="enquiry-interest">{modeCopy.interestLabel} <span aria-hidden="true">*</span></label>
-        <select id="enquiry-interest" name="interest" aria-required="true" aria-describedby="enquiry-required-note enquiry-interest-error">
+        <label for="enquiry-interest">{modeCopy.interestLabel}{interestRequired && <> <span aria-hidden="true">*</span></>}</label>
+        <select id="enquiry-interest" name="interest" aria-required={interestRequired ? 'true' : undefined} aria-describedby={interestRequired ? 'enquiry-required-note enquiry-interest-error' : 'enquiry-interest-error'}>
           <option value="">{formCopy.interestPlaceholder}</option>
           {Object.entries(modeCopy.interestOptions).map(([value, label]) => <option {value}>{label}</option>)}
         </select>
@@ -121,7 +122,7 @@ const requiredDescription = formCopy.requiredNote;
     const success = root.querySelector<HTMLElement>('[data-enquiry-success]');
     const successHeading = root.querySelector<HTMLElement>('[data-enquiry-success-heading]');
     const reference = root.querySelector<HTMLElement>('[data-enquiry-reference]');
-    const product = root.querySelector<HTMLSelectElement>('[data-product-select]');
+    const product = root.querySelector('[data-product-select]');
     const interest = form?.elements.namedItem('interest');
     if (!form || !submit || !status || !success || !successHeading || !reference || !(interest instanceof HTMLSelectElement)) continue;
 
@@ -181,7 +182,7 @@ const requiredDescription = formCopy.requiredNote;
           success.hidden = false;
           successHeading.focus();
         },
-        selectProduct(productId) { if (product) product.value = productId; },
+        selectProduct(productId) { if (product instanceof HTMLSelectElement) product.value = productId; },
         selectInterest(value) { interest.value = value; },
       };
 

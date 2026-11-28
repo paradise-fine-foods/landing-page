@@ -1,5 +1,12 @@
 import { buildDirectusUpstreamAssetUrl } from '@/lib/cms/directus/assets';
-import { getDefaultCache, type RuntimeCache } from '@/lib/runtime/cache';
+import {
+  getDefaultCache,
+  hasRestrictiveCacheDirective,
+  readCachedResponse,
+  storeCacheResponse,
+  type RuntimeCache,
+  type WaitUntil,
+} from '@/lib/runtime/cache';
 
 const requiredParameters = ['width', 'height', 'fit', 'format'] as const;
 const previewParameters = ['preview', 'draft', '__preview'] as const;
@@ -32,11 +39,6 @@ function safeHeaders(response: Response) {
   headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
   headers.set('X-Content-Type-Options', 'nosniff');
   return headers;
-}
-
-function hasRestrictiveCacheDirective(cacheControl: string) {
-  return cacheControl.split(',').some((directive) =>
-    /^\s*(?:private|no-store|no-cache)(?:\s*=|$)/i.test(directive));
 }
 
 function parseRequest(request: Request, id: string | undefined) {
@@ -88,6 +90,7 @@ export async function handleCmsImage(
   directusUrl: string,
   fetcher: typeof fetch = fetch,
   cache: RuntimeCache | undefined = getDefaultCache(),
+  waitUntil?: WaitUntil,
 ): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return noStoreStatus(405, { Allow: 'GET, HEAD' });
@@ -97,12 +100,7 @@ export async function handleCmsImage(
   if (!parsed) return noStoreStatus(400);
 
   if (!parsed.bypassCache) {
-    let cached: Response | undefined;
-    try {
-      cached = await cache?.match(parsed.key);
-    } catch {
-      // Cache failures should not prevent a valid image fetch.
-    }
+    const cached = await readCachedResponse(cache, parsed.key);
     if (cached) {
       const headers = new Headers(cached.headers);
       headers.set('Cache-Control', browserCacheControl);
@@ -148,11 +146,7 @@ export async function handleCmsImage(
       statusText: response.statusText,
       headers: storedHeaders,
     });
-    try {
-      await cache.put(parsed.key, stored);
-    } catch {
-      // Cache storage is best effort; preserve the valid origin response.
-    }
+    await storeCacheResponse(cache, parsed.key, stored, waitUntil);
   }
 
   const browserHeaders = new Headers(response.headers);

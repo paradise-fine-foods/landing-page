@@ -19,6 +19,7 @@ const targetLocale = targetLocales[locale];
   href={alternatePath}
   hreflang={targetLocale}
   lang={targetLocale}
+  aria-label={ui[locale].header.language}
   data-current-path={currentPath}
 >
   <Icon name="lucide:globe-2" size="1em" />
@@ -34,7 +35,9 @@ const targetLocale = targetLocales[locale];
     display: inline-flex;
     font-size: var(--text-sm);
     gap: var(--space-1);
+    justify-content: center;
     min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
     text-decoration: none;
   }
 

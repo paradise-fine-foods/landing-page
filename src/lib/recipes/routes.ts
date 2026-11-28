@@ -5,7 +5,7 @@ import {
 } from '@/lib/cms/queries';
 import { loadCmsPageData } from '@/lib/cms/page-state';
 import type { GlobalSettings, Recipe } from '@/lib/cms/types';
-import { counterpartPath, localizedPath, type CounterpartMap } from '@/lib/i18n/routes';
+import { localizedPath, type CounterpartMap } from '@/lib/i18n/routes';
 import { counterpartLocale } from '@/lib/i18n/static-paths';
 import type { Locale } from '@/lib/i18n/types';
 

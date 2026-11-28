@@ -10,6 +10,7 @@ export interface RuntimeCache {
 }
 
 type RenderNext = () => Promise<Response>;
+export type WaitUntil = (work: Promise<void>) => void;
 
 const previewParameters = ['preview', 'draft', '__preview'];
 
@@ -94,6 +95,33 @@ export function getDefaultCache(): RuntimeCache | undefined {
   return cacheStorage?.default;
 }
 
+export async function readCachedResponse(cache: RuntimeCache | undefined, key: Request) {
+  try {
+    return await cache?.match(key);
+  } catch {
+    return undefined;
+  }
+}
+
+export async function storeCacheResponse(
+  cache: RuntimeCache,
+  key: Request,
+  response: Response,
+  waitUntil?: WaitUntil,
+) {
+  const write = Promise.resolve().then(() => cache.put(key, response)).catch(() => undefined);
+  if (waitUntil) {
+    waitUntil(write);
+  } else {
+    await write;
+  }
+}
+
+export function hasRestrictiveCacheDirective(cacheControl: string) {
+  return cacheControl.split(',').some((directive) =>
+    /^\s*(?:private|no-store|no-cache)(?:\s*=|\s*$)/i.test(directive));
+}
+
 export function isCacheEligibleRequest(request: Request) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return false;
@@ -120,7 +148,7 @@ export function isCacheableResponse(request: Request, response: Response) {
     return false;
   }
 
-  if (response.headers.has('Set-Cookie')) {
+  if (response.headers.has('Set-Cookie') || hasRestrictiveCacheDirective(response.headers.get('Cache-Control') ?? '')) {
     return false;
   }
 
@@ -134,13 +162,14 @@ export async function withRuntimeCache(
   request: Request,
   next: RenderNext,
   cache = getDefaultCache(),
+  waitUntil?: WaitUntil,
 ) {
   if (!isCacheEligibleRequest(request)) {
     return next();
   }
 
   const key = cacheKey(request);
-  const cached = await cache?.match(key);
+  const cached = await readCachedResponse(cache, key);
   if (cached) {
     const browserResponse = withBrowserCacheHeaders(cached);
     return request.method === 'HEAD' ? withoutBody(browserResponse) : browserResponse;
@@ -152,8 +181,8 @@ export async function withRuntimeCache(
   }
 
   const browserResponse = withBrowserCacheHeaders(response);
-  if (request.method === 'GET') {
-    await cache?.put(key, withStoredCacheHeaders(browserResponse.clone()));
+  if (cache && request.method === 'GET') {
+    await storeCacheResponse(cache, key, withStoredCacheHeaders(browserResponse.clone()), waitUntil);
   }
 
   return browserResponse;
