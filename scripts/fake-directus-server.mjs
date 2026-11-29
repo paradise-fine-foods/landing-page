@@ -136,6 +136,51 @@ const matchesDetail = (item, url) => {
   return slugs.length === 0 || item.translations.some(({ slug }) => slugs.includes(slug));
 };
 
+const filterValues = (url, fieldPath) => {
+  const values = [];
+  for (const [key, value] of url.searchParams) {
+    const segments = parameterSegments(key);
+    if (segments[0] === 'filter' && fieldPath.every((segment, index) => segments[index + 1] === segment)) {
+      values.push(value);
+    }
+  }
+  const filter = url.searchParams.get('filter');
+  if (filter) {
+    try {
+      let value = JSON.parse(filter);
+      for (const segment of fieldPath) value = value?.[segment];
+      if (value && typeof value === 'object') values.push(...Object.values(value));
+      else if (typeof value === 'string') values.push(value);
+    } catch { /* SDK bracket parameters remain covered above. */ }
+  }
+  return values;
+};
+
+const matchesParentFilter = (item, url) => {
+  const statuses = filterValues(url, ['status', '_eq']);
+  if (statuses.length > 0 && !statuses.includes(item.status)) return false;
+  const locales = filterValues(url, ['translations', 'languages_code', '_eq']);
+  return locales.length === 0 || item.translations?.some(({ languages_code }) => locales.includes(languages_code));
+};
+
+const recipe = () => ({
+  id: '90000000-0000-4000-8000-000000000008',
+  status: 'published',
+  published_at: '2026-07-31',
+  reading_minutes: 5,
+  image: file,
+  translations: [{
+    id: 'recipe-after-en',
+    languages_code: 'en',
+    title: 'Task 9 One Language Recipe',
+    slug: 'task9-one-language-recipe',
+    excerpt: 'A published English-only recipe fixture.',
+    category: 'Release',
+    body: '<h2>One language</h2><p>This recipe has no Vietnamese translation.</p>',
+    image_alt: 'Task 9 one language recipe',
+  }],
+});
+
 const authorized = (request, secret) => request.headers['x-release-secret'] === secret;
 
 export async function createFakeDirectusServer({ port = 0, hostname = '127.0.0.1', adminSecret }) {
@@ -177,14 +222,16 @@ export async function createFakeDirectusServer({ port = 0, hostname = '127.0.0.1
     const collection = url.pathname.slice('/items/'.length).split('/')[0];
     const products = state.postBuild ? [baselineProduct, product(true)] : [baselineProduct];
     const blogs = state.postBuild ? [blog(true), baselineBlog] : [baselineBlog];
+    const recipes = state.postBuild ? [recipe()] : [];
     const collections = {
-      site_settings: settings, home_page: home, categories: [], brands: [brand], products, recipes: [],
+      site_settings: settings, home_page: home, categories: [], brands: [brand], products, recipes,
       applications: [], audience_channels: [], blog_posts: blogs, partners: [],
       languages: [{ code: 'en', name: 'English', direction: 'ltr' }, { code: 'vi', name: 'Tiếng Việt', direction: 'ltr' }],
     };
     let data = collections[collection];
     if (!data) return json(response, 404, { errors: [{ message: 'Unknown collection' }] });
     if (Array.isArray(data)) {
+      data = data.filter((item) => matchesParentFilter(item, url));
       data = data.filter((item) => !item.translations || matchesDetail(item, url));
       const excludedIds = queryValues(url, 'id').filter((value) => value !== 'published');
       if (excludedIds.length) data = data.filter(({ id }) => !excludedIds.includes(id));

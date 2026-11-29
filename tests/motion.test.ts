@@ -44,8 +44,10 @@ describe('floating enquiry rail', () => {
       focus(this: { focusCalls: number }) { this.focusCalls += 1; },
     } as unknown as HTMLButtonElement & { attributes: Record<string, string>; focusCalls: number };
     const panel = {} as HTMLElement;
+    let focusInsideRail = false;
     const root = {
       dataset: {} as Record<string, string>,
+      contains: () => focusInsideRail,
       querySelector: (selector: string) => selector === '[data-floating-rail-toggle]' ? toggle : selector === '#floating-rail-panel' ? panel : null,
     } as unknown as HTMLElement;
     const documentTarget = createTarget();
@@ -69,7 +71,10 @@ describe('floating enquiry rail', () => {
     expect(root.dataset.expanded).toBe('true');
     expect(panel.inert).toBe(false);
     expect(toggle.attributes).toMatchObject({ 'aria-expanded': 'true', 'aria-label': 'Close enquiries' });
-    listeners.get('keydown')?.({ key: 'Escape' } as KeyboardEvent);
+    listeners.get('keydown')?.({ key: 'Escape', target: {} } as unknown as KeyboardEvent);
+    expect(root.dataset.expanded).toBe('true');
+    focusInsideRail = true;
+    listeners.get('keydown')?.({ key: 'Escape', target: root } as unknown as KeyboardEvent);
     expect(root.dataset.expanded).toBe('false');
     expect(panel.inert).toBe(true);
     expect(toggle.attributes).toMatchObject({ 'aria-expanded': 'false', 'aria-label': 'Open enquiries' });

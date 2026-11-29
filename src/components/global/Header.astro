@@ -74,15 +74,42 @@ const links = [
   if (header && toggle && navigation && label) {
     header.classList.add('site-header--enhanced');
 
+    const firstLink = navigation.querySelector<HTMLAnchorElement>('a[href]');
+    const mobile = window.matchMedia('(max-width: 48rem)');
+    const isOpen = () => mobile.matches && toggle.getAttribute('aria-expanded') === 'true';
     const setOpen = (open: boolean) => {
       toggle.setAttribute('aria-expanded', String(open));
       navigation.dataset.open = String(open);
       label.textContent = open ? toggle.dataset.closeLabel ?? '' : toggle.dataset.openLabel ?? '';
     };
 
-    toggle.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'));
+    const closeOnFocusLeave = (event: FocusEvent) => {
+      const target = event.relatedTarget;
+      if (isOpen() && (!(target instanceof Node) || (target !== toggle && !navigation.contains(target)))) setOpen(false);
+    };
+    mobile.addEventListener('change', ({ matches }) => {
+      const focusWasInNavigation = navigation.contains(document.activeElement);
+      setOpen(false);
+      if (matches && focusWasInNavigation) toggle.focus();
+    });
+    toggle.addEventListener('click', () => setOpen(!isOpen()));
+    toggle.addEventListener('keydown', (event) => {
+      if (!firstLink || event.key !== 'Tab' || event.shiftKey || !isOpen()) return;
+      event.preventDefault();
+      firstLink.focus();
+    });
+    firstLink?.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab' || !event.shiftKey || !isOpen()) return;
+      event.preventDefault();
+      toggle.focus();
+    });
+    toggle.addEventListener('focusout', closeOnFocusLeave);
+    navigation.addEventListener('focusout', closeOnFocusLeave);
+    document.addEventListener('pointerdown', (event) => {
+      if (isOpen() && !header.contains(event.target as Node)) setOpen(false);
+    });
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+      if (event.key === 'Escape' && isOpen() && header.contains(document.activeElement)) {
         setOpen(false);
         toggle.focus();
       }
@@ -91,6 +118,9 @@ const links = [
 </script>
 
 <style>
+  /* Leave enough room for the sticky bar and the keyboard focus ring. */
+  :global(html) { scroll-padding-block-start: 5.25rem; }
+
   .site-header {
     background: var(--color-cold-paper);
     border-bottom: 1px solid var(--color-brushed-steel);
@@ -147,7 +177,9 @@ const links = [
       border: 0;
       display: flex;
       gap: var(--space-3);
+      justify-content: center;
       min-block-size: 2.75rem;
+      min-inline-size: 2.75rem;
       padding: 0;
     }
     .menu-toggle__icon { align-items: center; display: inline-flex; }
@@ -161,6 +193,8 @@ const links = [
       display: none;
       grid-column: 1 / -1;
       inset-inline: 0;
+      max-block-size: calc(100dvh - 4.5rem);
+      overflow: auto;
       padding: var(--space-5) var(--container-inline) var(--space-6);
       position: absolute;
       top: 100%;

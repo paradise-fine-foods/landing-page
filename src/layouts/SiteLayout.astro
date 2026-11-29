@@ -6,9 +6,11 @@ import '@/styles/typography.css';
 import '@/styles/global.css';
 import { ui } from '@/lib/i18n/ui';
 import { localizedPath } from '@/lib/i18n/routes';
+import { counterpartLocale } from '@/lib/i18n/static-paths';
 import type { Locale } from '@/lib/i18n/types';
 import type { GlobalSettings } from '@/lib/cms/types';
 import { buildMeta } from '@/lib/seo/meta';
+import { productionSiteUrl } from '@/lib/seo/site';
 import Header from '@/components/global/Header.astro';
 import Footer from '@/components/global/Footer.astro';
 import FloatingFormRail from '@/components/global/FloatingFormRail.astro';
@@ -20,16 +22,19 @@ interface Props {
   description: string;
   pathname: string;
   alternatePath?: string;
+  languageSwitchPath?: string;
   image?: string;
+  noindex?: boolean;
   settings: GlobalSettings;
   preloadImages?: Array<{ href: string; media?: string }>;
 }
 
-const { locale, title, description, pathname, alternatePath, image, settings, preloadImages = [] } = Astro.props;
+const { locale, title, description, pathname, alternatePath, languageSwitchPath, image, noindex = false, settings, preloadImages = [] } = Astro.props;
 const { siteName } = settings;
+const switchPath = languageSwitchPath ?? alternatePath ?? localizedPath(counterpartLocale(locale), 'home');
 const socialImage = image ?? paradiseLogo.src;
 const meta = buildMeta({
-  site: Astro.site ?? 'https://paradisefinefoods.com.vn',
+  site: Astro.site ?? productionSiteUrl,
   locale,
   title,
   description,
@@ -49,6 +54,7 @@ const meta = buildMeta({
     <link rel="apple-touch-icon" href="/favicon.svg" />
     <title>{meta.title}</title>
     <meta name="description" content={meta.description} />
+    {noindex && <meta name="robots" content="noindex,follow" />}
     <link rel="canonical" href={meta.canonical} />
     {preloadImages.map(({ href, media }) => (
       <link rel="preload" as="image" href={href} media={media} fetchpriority="high" />
@@ -58,7 +64,7 @@ const meta = buildMeta({
     ))}
     <meta property="og:type" content={meta.openGraph.type} />
     <meta property="og:locale" content={meta.openGraph.locale} />
-    <meta property="og:locale:alternate" content={meta.openGraph.alternateLocale} />
+    {meta.openGraph.alternateLocale && <meta property="og:locale:alternate" content={meta.openGraph.alternateLocale} />}
     <meta property="og:title" content={meta.openGraph.title} />
     <meta property="og:description" content={meta.openGraph.description} />
     <meta property="og:url" content={meta.openGraph.url} />
@@ -66,7 +72,7 @@ const meta = buildMeta({
   </head>
   <body>
     <a class="skip-link" href="#main-content">{ui[locale].skipToContent}</a>
-    <Header {locale} {siteName} currentPath={pathname} alternatePath={alternatePath ?? `/${locale}/`} />
+    <Header {locale} {siteName} currentPath={pathname} alternatePath={switchPath} />
     <main id="main-content">
       <slot />
     </main>

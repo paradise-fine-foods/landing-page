@@ -106,6 +106,32 @@ describe('runtime sitemap XML', () => {
     expect(xml).not.toContain('&amp;amp;');
   });
 
+  test('omits empty recipe indexes and does not advertise an empty locale as an alternate', async () => {
+    const base = await queries();
+    const emptyQueries: SitemapQueries = {
+      ...base,
+      getRecipes: async () => [],
+    };
+    const emptyResponse = await createSitemapResponse('https://paradisefinefoods.com', emptyQueries);
+    const emptyXml = await emptyResponse.text();
+    expect(emptyResponse.status).toBe(200);
+    expect(emptyXml).not.toContain('<loc>https://paradisefinefoods.com/en/recipes/</loc>');
+    expect(emptyXml).not.toContain('<loc>https://paradisefinefoods.com/vi/recipes/</loc>');
+
+    const englishRecipes = await base.getRecipes('en');
+    const oneLocaleQueries: SitemapQueries = {
+      ...base,
+      getRecipes: async (locale) => locale === 'en' ? englishRecipes : [],
+    };
+    const oneLocaleResponse = await createSitemapResponse('https://paradisefinefoods.com', oneLocaleQueries);
+    const oneLocaleXml = await oneLocaleResponse.text();
+    expect(oneLocaleXml).toContain('<loc>https://paradisefinefoods.com/en/recipes/</loc>');
+    expect(oneLocaleXml).not.toContain('<loc>https://paradisefinefoods.com/vi/recipes/</loc>');
+    const indexEntry = oneLocaleXml.match(/<url>\s*<loc>https:\/\/paradisefinefoods\.com\/en\/recipes\/<\/loc>[\s\S]*?<\/url>/)?.[0];
+    expect(indexEntry).toContain('hreflang="en"');
+    expect(indexEntry).not.toContain('hreflang="vi"');
+  });
+
   test('returns a no-store 503 for known CMS failures without exposing the error', async () => {
     const unavailable: SitemapQueries = {
       getProducts: async () => { throw new CmsUnavailableError(); },

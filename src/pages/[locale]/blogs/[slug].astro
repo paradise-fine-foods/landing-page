@@ -25,11 +25,12 @@ if (pageData.status === 404) {
 }
 const { settings, post } = pageData;
 const pathname = blogDetailPath(locale, post);
-const alternatePath = blogAlternatePath(locale, post);
+const languageSwitchPath = blogAlternatePath(locale, post);
+const alternatePath = post.counterpart ? languageSwitchPath : undefined;
 const copy = ui[locale];
 ---
 
-<SiteLayout {locale} title={`${post.title} | ${settings.siteName}`} description={post.excerpt} {pathname} {alternatePath} settings={settings} image={post.image.src} preloadImages={[{ href: post.image.src }]}>
+<SiteLayout {locale} title={`${post.title} | ${settings.siteName}`} description={post.excerpt} {pathname} {alternatePath} {languageSwitchPath} settings={settings} image={post.image.src} preloadImages={[{ href: post.image.src }]}>
   <div class="blog-page container section-space">
     <Breadcrumbs label={copy.blog.breadcrumb} items={[{ label: copy.header.home, href: localizedPath(locale, 'home') }, { label: copy.header.blogs, href: localizedPath(locale, 'blogs') }, { label: post.title }]} />
     <BlogArticle {post} {locale} />

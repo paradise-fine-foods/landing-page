@@ -1,8 +1,11 @@
 ---
 import type { Recipe } from '@/lib/cms/types';
 import { formatRecipeDate, formatReadingTime } from '@/lib/recipes/presentation';
+import { recipeDetailPath } from '@/lib/recipes/routes';
 import type { Locale } from '@/lib/i18n/types';
 import { ui } from '@/lib/i18n/ui';
+import JsonLd from '@/components/global/JsonLd.astro';
+import { productionSiteUrl } from '@/lib/seo/site';
 
 interface Props {
   recipe: Recipe;
@@ -11,8 +14,19 @@ interface Props {
 
 const { recipe, locale } = Astro.props;
 const copy = ui[locale].recipe;
+const site = Astro.site ?? productionSiteUrl;
+const recipeData = {
+  '@type': 'Recipe',
+  url: new URL(recipeDetailPath(locale, recipe), site).href,
+  inLanguage: locale,
+  name: recipe.title,
+  description: recipe.excerpt,
+  datePublished: recipe.publishedAt,
+  image: new URL(recipe.image.src, site).href,
+};
 ---
 
+<JsonLd data={recipeData} />
 <article class="recipe-article" data-recipe-article>
   <header class="recipe-article__header">
     <div><p class="eyebrow">{recipe.category}</p><h1>{recipe.title}</h1><p class="recipe-article__standfirst">{recipe.excerpt}</p></div>

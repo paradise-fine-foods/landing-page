@@ -1,8 +1,11 @@
 ---
 import type { BlogPost } from '@/lib/cms/types';
 import { formatBlogDate, formatReadingTime } from '@/lib/blogs/presentation';
+import { blogDetailPath } from '@/lib/blogs/routes';
 import type { Locale } from '@/lib/i18n/types';
 import { ui } from '@/lib/i18n/ui';
+import JsonLd from '@/components/global/JsonLd.astro';
+import { productionSiteUrl } from '@/lib/seo/site';
 
 interface Props {
   post: BlogPost;
@@ -11,8 +14,19 @@ interface Props {
 
 const { post, locale } = Astro.props;
 const copy = ui[locale].blog;
+const site = Astro.site ?? productionSiteUrl;
+const articleData = {
+  '@type': 'BlogPosting',
+  url: new URL(blogDetailPath(locale, post), site).href,
+  inLanguage: locale,
+  headline: post.title,
+  description: post.excerpt,
+  datePublished: post.publishedAt,
+  image: new URL(post.image.src, site).href,
+};
 ---
 
+<JsonLd data={articleData} />
 <article class="blog-article" data-blog-article>
   <header class="blog-article__header">
     <div><p class="eyebrow">{post.category}</p><h1>{post.title}</h1><p class="blog-article__standfirst">{post.excerpt}</p></div>

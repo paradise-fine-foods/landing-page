@@ -36,16 +36,20 @@ describe('mutable fake Directus release server', () => {
     const repository = createCmsRepository(((command) => client.request(command)) as CmsRequest);
     const queries = createCmsQueries(repository, server.url);
 
-    const [settings, home, products, blogs] = await Promise.all([
+    const [settings, home, products, blogs, englishRecipes, vietnameseRecipes] = await Promise.all([
       queries.getGlobalSettings('vi'),
       queries.getFeaturedContent('en'),
       queries.getProducts('en'),
       queries.getBlogPosts('vi'),
+      queries.getRecipes('en'),
+      queries.getRecipes('vi'),
     ]);
     expect(settings.store.address).toBe('Thành phố Hồ Chí Minh');
     expect(home.hero.product.slug).toBe('task9-product');
     expect(products.map(({ slug }) => slug)).toEqual(['task9-product']);
     expect(blogs.map(({ slug }) => slug)).toEqual(['bai-viet-task9-ban-dau']);
+    expect(englishRecipes).toEqual([]);
+    expect(vietnameseRecipes).toEqual([]);
 
     const [englishBlog, vietnameseBlog] = await Promise.all([
       queries.getBlogPostBySlug('en', 'task9-baseline-story'),
@@ -74,7 +78,7 @@ describe('mutable fake Directus release server', () => {
     expect(header.getUint32(20)).toBe(800);
   });
 
-  test('adds a bilingual product and blog through the guarded post-build mutation without restart', async () => {
+  test('adds bilingual products and a blog plus an English-only recipe through the guarded mutation', async () => {
     server = await createFakeDirectusServer({ port: 0, adminSecret: 'test-admin-secret' });
     const mutation = await fetch(`${server.url}/__test/mutate`, {
       method: 'POST',
@@ -89,8 +93,17 @@ describe('mutable fake Directus release server', () => {
       .toEqual(['task9-product', 'task9-product-after-build']);
     expect((await queries.getBlogPosts('vi')).map(({ slug }) => slug))
       .toEqual(['bai-viet-task9-sau-build', 'bai-viet-task9-ban-dau']);
+    expect((await queries.getRecipes('en')).map(({ slug }) => slug))
+      .toEqual(['task9-one-language-recipe']);
+    expect(await queries.getRecipes('vi')).toEqual([]);
     expect((await queries.getProductBySlug('vi', 'san-pham-task9-sau-build'))?.counterpart?.slug)
       .toBe('task9-product-after-build');
+
+    const draftParentUrl = new URL('/items/recipes', server.url);
+    draftParentUrl.searchParams.set('filter[status][_eq]', 'draft');
+    draftParentUrl.searchParams.set('filter[translations][languages_code][_eq]', 'en');
+    const draftParents = await (await fetch(draftParentUrl)).json() as { data: unknown[] };
+    expect(draftParents.data).toEqual([]);
   });
 
   test('forces and clears a CMS outage without exposing the admin secret', async () => {

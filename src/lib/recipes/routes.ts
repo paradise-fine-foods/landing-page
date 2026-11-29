@@ -19,6 +19,14 @@ export const recipeAlternatePath = (
   ? recipeDetailPath(recipe.counterpart.locale, recipe.counterpart)
   : localizedPath(counterpartLocale(locale), 'recipes');
 
+export const recipeIndexAlternatePath = (
+  locale: Locale,
+  recipes: readonly Recipe[],
+  counterpartRecipes: readonly Recipe[],
+): string | undefined => recipes.length > 0 && counterpartRecipes.length > 0
+  ? localizedPath(counterpartLocale(locale), 'recipes')
+  : undefined;
+
 type RecipeDetailQueries = Pick<
   CmsQueries,
   'getGlobalSettings' | 'getRecipeBySlug'

@@ -27,7 +27,7 @@ export function initializeFloatingRail(
   };
   const onClick = () => setExpanded(root.dataset.expanded !== 'true');
   const onKeydown = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || root.dataset.expanded !== 'true') return;
+    if (event.key !== 'Escape' || root.dataset.expanded !== 'true' || !root.contains(event.target as Node)) return;
     setExpanded(false);
     toggle.focus();
   };

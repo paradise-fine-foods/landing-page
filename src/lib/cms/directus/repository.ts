@@ -372,7 +372,7 @@ export const createCmsRepository = (request: CmsRequest): CmsRepository => {
     })),
     getProducts: async (locale): Promise<ProductRecord[]> => list('products', readProducts({
       fields: productFields,
-      filter: published,
+      filter: { ...published, translations: { languages_code: { _eq: locale } } },
       deep: productDeep(locale, false),
       sort: ['sort', 'id'],
     })),
@@ -390,7 +390,7 @@ export const createCmsRepository = (request: CmsRequest): CmsRepository => {
     })),
     getBrands: async (locale): Promise<BrandRecord[]> => list('brands', readBrands({
       fields: brandFields,
-      filter: published,
+      filter: { ...published, translations: { languages_code: { _eq: locale } } },
       deep: localizedDeep(locale),
       sort: ['sort', 'id'],
     })),
@@ -419,7 +419,7 @@ export const createCmsRepository = (request: CmsRequest): CmsRepository => {
     })),
     getBlogPosts: async (locale): Promise<BlogPostRecord[]> => list('blog_posts', readBlogPosts({
       fields: blogFields,
-      filter: published,
+      filter: { ...published, translations: { languages_code: { _eq: locale } } },
       deep: localizedDeep(locale),
       sort: ['-published_at', 'id'],
     })),
@@ -430,6 +430,7 @@ export const createCmsRepository = (request: CmsRequest): CmsRepository => {
         fields: blogFields,
         filter: {
           ...published,
+          translations: { languages_code: { _eq: locale } },
           ...(excludeId ? { id: { _neq: excludeId } } : {}),
         },
         deep: localizedDeep(locale),
@@ -456,7 +457,7 @@ export const createCmsRepository = (request: CmsRequest): CmsRepository => {
     })),
     getRecipes: async (locale): Promise<RecipeRecord[]> => list('recipes', readRecipes({
       fields: recipeFields,
-      filter: published,
+      filter: { ...published, translations: { languages_code: { _eq: locale } } },
       deep: localizedDeep(locale),
       sort: ['-published_at', 'id'],
     })),
@@ -467,6 +468,7 @@ export const createCmsRepository = (request: CmsRequest): CmsRepository => {
         fields: recipeFields,
         filter: {
           ...published,
+          translations: { languages_code: { _eq: locale } },
           ...(excludeId ? { id: { _neq: excludeId } } : {}),
         },
         deep: localizedDeep(locale),

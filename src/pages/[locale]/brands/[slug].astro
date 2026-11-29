@@ -29,11 +29,12 @@ if (!brand) {
 }
 const products = allProducts.filter((product) => product.brand.id === brand.id);
 const pathname = brandDetailPath(locale, brand);
-const alternatePath = brandAlternatePath(locale, brand);
+const languageSwitchPath = brandAlternatePath(locale, brand);
+const alternatePath = brand.counterpart ? languageSwitchPath : undefined;
 const copy = ui[locale];
 ---
 
-<SiteLayout {locale} title={`${brand.name} | ${settings.siteName}`} description={brand.description} {pathname} {alternatePath} settings={settings} image={brand.image.src}>
+<SiteLayout {locale} title={`${brand.name} | ${settings.siteName}`} description={brand.description} {pathname} {alternatePath} {languageSwitchPath} settings={settings} image={brand.image.src}>
   <div class="brand-page container section-space">
     <Breadcrumbs label={copy.brand.breadcrumb} items={[{ label: copy.header.home, href: localizedPath(locale, 'home') }, { label: copy.header.brands, href: localizedPath(locale, 'brands') }, { label: brand.name }]} />
     <BrandDetail {brand} {products} {locale} {copy} />

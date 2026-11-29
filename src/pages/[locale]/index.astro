@@ -11,12 +11,15 @@ import ServiceProof from '@/components/sections/ServiceProof.astro';
 import ChannelPathways from '@/components/sections/ChannelPathways.astro';
 import FinalCta from '@/components/sections/FinalCta.astro';
 import PartnerStrip from '@/components/sections/PartnerStrip.astro';
+import JsonLd from '@/components/global/JsonLd.astro';
+import paradiseLogo from '@/assets/brand/paradise-fine-foods-logo.png';
 import { getBrands, getCategories, getFeaturedContent, getGlobalSettings, getLatestBlogPosts, getLatestRecipes, getProducts } from '@/lib/cms/queries';
 import { localizedPath } from '@/lib/i18n/routes';
 import { counterpartLocale } from '@/lib/i18n/static-paths';
 import { isLocale } from '@/lib/i18n/types';
 import { ui } from '@/lib/i18n/ui';
 import { loadCmsPageData, markNotFound } from '@/lib/cms/page-state';
+import { productionSiteUrl } from '@/lib/seo/site';
 
 const localeParam = Astro.params.locale;
 if (!localeParam || !isLocale(localeParam)) {
@@ -45,6 +48,17 @@ const selectedBrand = brands.find(({ id }) => id === featured.hero.product.brand
 const selectedBrandProducts = products.filter((product) => product.brand.id === selectedBrand.id).slice(0, 3);
 const remainingBrands = brands.filter(({ id }) => id !== selectedBrand.id);
 const preloadImages = [{ href: featured.hero.image.src }];
+const site = Astro.site ?? productionSiteUrl;
+const organizationData = {
+  '@type': 'Organization',
+  '@id': new URL('/#organization', site).href,
+  name: settings.siteName,
+  url: new URL('/', site).href,
+  logo: new URL(paradiseLogo.src, site).href,
+  description: settings.siteDescription,
+  email: settings.store.email || undefined,
+  telephone: settings.store.phone || undefined,
+};
 const channels = [
   { ...copy.home.channels.retail, href: `${contactPath}?interest=retail` },
   { ...copy.home.channels.horeca, href: `${contactPath}?interest=horeca` },
@@ -53,7 +67,8 @@ const channels = [
 ];
 ---
 
-<SiteLayout locale={locale} title={settings.siteName} description={settings.siteDescription} {pathname} {alternatePath} settings={settings} image={featured.hero.image.src} {preloadImages}>
+<SiteLayout locale={locale} title={`${copy.home.seoTitle} | ${settings.siteName}`} description={settings.siteDescription} {pathname} {alternatePath} settings={settings} image={featured.hero.image.src} {preloadImages}>
+  <JsonLd data={organizationData} />
   <LivingHero copy={copy.hero} content={featured.hero} {productsPath} {contactPath} />
   <CredibilityStrip title={copy.home.credibilityTitle} pillars={copy.home.operationalPillars} />
   <CategoryDiscovery eyebrow={copy.home.categoryEyebrow} title={copy.home.categoryTitle} description={copy.home.categoryDescription} {categories} {categoryCounts} productLabel={copy.home.categoryProductLabel} {productsPath} />

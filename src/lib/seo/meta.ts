@@ -1,4 +1,3 @@
-import { localizedPath } from '@/lib/i18n/routes';
 import { locales, type Locale } from '@/lib/i18n/types';
 
 export interface MetaInput {
@@ -21,7 +20,7 @@ export interface MetaOutput {
     description: string;
     url: string;
     locale: 'en_US' | 'vi_VN';
-    alternateLocale: 'en_US' | 'vi_VN';
+    alternateLocale?: 'en_US' | 'vi_VN';
     type: 'website';
     image?: string;
   };
@@ -33,25 +32,26 @@ const absoluteUrl = (path: string, site: string | URL): string =>
 export const buildMeta = (input: MetaInput): MetaOutput => {
   const canonical = absoluteUrl(input.pathname, input.site);
   const counterpartLocale: Locale = input.locale === 'en' ? 'vi' : 'en';
-  const paths: Record<Locale, string> = {
+  const paths: Partial<Record<Locale, string>> = {
     [input.locale]: input.pathname,
-    [counterpartLocale]: input.alternatePath ?? localizedPath(counterpartLocale, 'home'),
-  } as Record<Locale, string>;
+    ...(input.alternatePath ? { [counterpartLocale]: input.alternatePath } : {}),
+  };
 
   return {
     title: input.title,
     description: input.description,
     canonical,
-    alternates: locales.map((locale) => ({
-      locale,
-      href: absoluteUrl(paths[locale], input.site),
-    })),
+    alternates: locales.flatMap((locale) => paths[locale]
+      ? [{ locale, href: absoluteUrl(paths[locale]!, input.site) }]
+      : []),
     openGraph: {
       title: input.title,
       description: input.description,
       url: canonical,
       locale: input.locale === 'en' ? 'en_US' : 'vi_VN',
-      alternateLocale: input.locale === 'en' ? 'vi_VN' : 'en_US',
+      ...(input.alternatePath
+        ? { alternateLocale: input.locale === 'en' ? 'vi_VN' as const : 'en_US' as const }
+        : {}),
       type: 'website',
       ...(input.image ? { image: absoluteUrl(input.image, input.site) } : {}),
     },

@@ -16,6 +16,7 @@ import { recipeDetailPath } from '@/lib/recipes/routes';
 import { localizedPath } from '@/lib/i18n/routes';
 import { locales, type Locale, type RouteKey } from '@/lib/i18n/types';
 import { EDGE_CACHE_CONTROL } from '@/lib/runtime/cache';
+import { productionSiteUrl } from '@/lib/seo/site';
 
 export type SitemapQueries = Pick<CmsQueries, 'getProducts' | 'getBrands' | 'getBlogPosts' | 'getRecipes'>;
 export type SitemapRouteGroup = Partial<Record<Locale, string>>;
@@ -26,7 +27,6 @@ const fixedRouteKeys: readonly RouteKey[] = [
   'products',
   'brands',
   'blogs',
-  'recipes',
   'contact',
   'customerContact',
   'supplierContact',
@@ -129,6 +129,10 @@ export const createSitemapResponse = async (
   const [englishProducts, vietnameseProducts, englishBrands, vietnameseBrands, englishPosts, vietnamesePosts, englishRecipes, vietnameseRecipes] = pageData.data;
   const routes: SitemapRouteGroup[] = [
     ...fixedRouteGroups(),
+    {
+      ...(englishRecipes.length > 0 ? { en: localizedPath('en', 'recipes') } : {}),
+      ...(vietnameseRecipes.length > 0 ? { vi: localizedPath('vi', 'recipes') } : {}),
+    },
     ...localizedRecordGroups<Product>(englishProducts, vietnameseProducts, productDetailPath),
     ...localizedRecordGroups<Brand>(englishBrands, vietnameseBrands, brandDetailPath),
     ...localizedRecordGroups<BlogPost>(englishPosts, vietnamesePosts, blogDetailPath),
@@ -144,4 +148,4 @@ export const createSitemapResponse = async (
 };
 
 export const GET: APIRoute = ({ site }) =>
-  createSitemapResponse(site ?? 'https://paradisefinefoods.com');
+  createSitemapResponse(site ?? productionSiteUrl);

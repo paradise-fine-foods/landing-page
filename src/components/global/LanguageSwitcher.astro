@@ -19,7 +19,7 @@ const targetLocale = targetLocales[locale];
   href={alternatePath}
   hreflang={targetLocale}
   lang={targetLocale}
-  aria-label={ui[locale].header.language}
+  aria-label={`${targetLocale.toUpperCase()} ${ui[locale].header.language}`}
   data-current-path={currentPath}
 >
   <Icon name="lucide:globe-2" size="1em" />

@@ -7,6 +7,7 @@ import { ui } from '../src/lib/i18n/ui';
 import { counterpartPath, localizedPath } from '../src/lib/i18n/routes';
 import { counterpartLocale, getLocaleStaticPaths } from '../src/lib/i18n/static-paths';
 import { buildMeta } from '../src/lib/seo/meta';
+import { productionSiteUrl } from '../src/lib/seo/site';
 
 describe('localized routes', () => {
   test('prefixes every route including English', () => {
@@ -167,6 +168,21 @@ test('buildMeta returns canonical and reciprocal alternates', () => {
   expect(layout).toContain('<meta property="og:locale:alternate" content={meta.openGraph.alternateLocale} />');
 });
 
+test('buildMeta leaves an unpublished counterpart out of alternate metadata', () => {
+  const meta = buildMeta({
+    site: 'https://paradisefinefoods.com',
+    locale: 'en',
+    title: 'Single language item',
+    description: 'English only',
+    pathname: '/en/products/single-language-item/',
+  });
+
+  expect(meta.alternates).toEqual([
+    { locale: 'en', href: 'https://paradisefinefoods.com/en/products/single-language-item/' },
+  ]);
+  expect(meta.openGraph.alternateLocale).toBeUndefined();
+});
+
 test('uses the production .com.vn origin for configured canonical URLs and layout fallback', async () => {
   const config = readFileSync(join(import.meta.dir, '..', 'astro.config.mjs'), 'utf8');
   const layout = readFileSync(join(import.meta.dir, '..', 'src/layouts/SiteLayout.astro'), 'utf8');
@@ -180,8 +196,9 @@ test('uses the production .com.vn origin for configured canonical URLs and layou
     image: '/images/social.webp',
   });
 
-  expect(config).toContain("site: 'https://paradisefinefoods.com.vn'");
-  expect(layout).toContain("Astro.site ?? 'https://paradisefinefoods.com.vn'");
+  expect(productionSiteUrl).toBe('https://paradisefinefoods.com.vn');
+  expect(config).toContain('site: productionSiteUrl');
+  expect(layout).toContain('Astro.site ?? productionSiteUrl');
   expect(meta.canonical).toBe('https://paradisefinefoods.com.vn/vi/');
   expect(meta.alternates).toEqual([
     { locale: 'en', href: 'https://paradisefinefoods.com.vn/en/' },

@@ -42,6 +42,7 @@ export interface UiCopy {
     storage: string;
   };
   home: {
+    seoTitle: string;
     credibilityTitle: string;
     operationalPillars: Array<{ title: string; description: string }>;
     categoryEyebrow: string;
@@ -258,6 +259,7 @@ export const ui: Record<Locale, UiCopy> = {
       storage: "Storage",
     },
     home: {
+      seoTitle: "Professional dairy ingredients",
       credibilityTitle: "Built for dependable ingredient sourcing",
       operationalPillars: [
         {
@@ -520,6 +522,7 @@ export const ui: Record<Locale, UiCopy> = {
       storage: "Bảo quản",
     },
     home: {
+      seoTitle: "Nguyên liệu sữa chuyên nghiệp",
       credibilityTitle: "Nền tảng tìm nguồn nguyên liệu đáng tin cậy",
       operationalPillars: [
         {

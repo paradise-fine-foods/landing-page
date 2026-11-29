@@ -10,10 +10,23 @@ interface Props {
 }
 
 import Icon from '@/components/global/Icon.astro';
+import JsonLd from '@/components/global/JsonLd.astro';
+import { productionSiteUrl } from '@/lib/seo/site';
 
 const { label, items } = Astro.props;
+const site = Astro.site ?? productionSiteUrl;
+const breadcrumbData = {
+  '@type': 'BreadcrumbList',
+  itemListElement: items.map(({ label, href }, index) => ({
+    '@type': 'ListItem',
+    position: index + 1,
+    name: label,
+    item: href ? new URL(href, site).href : undefined,
+  })),
+};
 ---
 
+{items.length > 1 && <JsonLd data={breadcrumbData} />}
 <nav class="breadcrumbs" aria-label={label}>
   <ol>
     {items.map((item, index) => (

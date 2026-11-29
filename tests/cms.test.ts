@@ -389,13 +389,12 @@ describe('Directus request repository', () => {
       '/items/partners',
       '/items/blog_posts',
     ]);
-    expect(
-      harness.requests.every(
-        ({ params }) =>
-          JSON.stringify(params?.filter) ===
-          JSON.stringify({ status: { _eq: 'published' } }),
-      ),
-    ).toBe(true);
+    expect(harness.requests.map(({ params }) => params?.filter)).toEqual([
+      { status: { _eq: 'published' } },
+      { status: { _eq: 'published' }, translations: { languages_code: { _eq: 'en' } } },
+      { status: { _eq: 'published' } },
+      { status: { _eq: 'published' }, translations: { languages_code: { _eq: 'en' } } },
+    ]);
     expect(harness.requests.map(({ params }) => params?.sort)).toEqual([
       ['sort', 'id'],
       ['sort', 'id'],

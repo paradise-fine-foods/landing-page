@@ -25,11 +25,12 @@ if (pageData.status === 404) {
 }
 const { settings, recipe } = pageData;
 const pathname = recipeDetailPath(locale, recipe);
-const alternatePath = recipeAlternatePath(locale, recipe);
+const languageSwitchPath = recipeAlternatePath(locale, recipe);
+const alternatePath = recipe.counterpart ? languageSwitchPath : undefined;
 const copy = ui[locale];
 ---
 
-<SiteLayout {locale} title={`${recipe.title} | ${settings.siteName}`} description={recipe.excerpt} {pathname} {alternatePath} settings={settings} image={recipe.image.src} preloadImages={[{ href: recipe.image.src }]}>
+<SiteLayout {locale} title={`${recipe.title} | ${settings.siteName}`} description={recipe.excerpt} {pathname} {alternatePath} {languageSwitchPath} settings={settings} image={recipe.image.src} preloadImages={[{ href: recipe.image.src }]}>
   <div class="recipe-page container section-space">
     <Breadcrumbs label={copy.recipe.breadcrumb} items={[{ label: copy.header.home, href: localizedPath(locale, 'home') }, { label: copy.header.recipes, href: localizedPath(locale, 'recipes') }, { label: recipe.title }]} />
     <RecipeArticle {recipe} {locale} />

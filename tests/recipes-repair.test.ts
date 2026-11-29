@@ -15,6 +15,7 @@ import {
   loadRecipeDetailPageData,
   recipeAlternatePath,
   recipeDetailPath,
+  recipeIndexAlternatePath,
 } from '../src/lib/recipes/routes';
 import { loadRecipeSuggestions } from '../src/lib/recipes/suggestions';
 import {
@@ -44,6 +45,34 @@ const createRequestHarness = (...responses: unknown[]) => {
 };
 
 describe('recipe repository command contracts', () => {
+  test('filters localized collections and latest lists by parent translation locale', async () => {
+    const requests: Array<{ path: string; params?: Record<string, unknown> }> = [];
+    const repository = createCmsRepository(async (command) => {
+      requests.push(command() as never);
+      return [] as never;
+    });
+
+    await Promise.all([
+      repository.getProducts('en'),
+      repository.getBrands('vi'),
+      repository.getBlogPosts('en'),
+      repository.getLatestBlogPosts('vi', 2),
+      repository.getRecipes('en'),
+      repository.getLatestRecipes('vi', 2),
+    ]);
+
+    expect(requests.map(({ path }) => path)).toEqual([
+      '/items/products', '/items/brands', '/items/blog_posts',
+      '/items/blog_posts', '/items/recipes', '/items/recipes',
+    ]);
+    for (const [index, locale] of ['en', 'vi', 'en', 'vi', 'en', 'vi'].entries()) {
+      expect(requests[index]?.params?.filter).toMatchObject({
+        status: { _eq: 'published' },
+        translations: { languages_code: { _eq: locale } },
+      });
+    }
+  });
+
   test('declares a dedicated recipes collection command instead of routing through blog_posts', () => {
     const repositorySource = source('src/lib/cms/directus/repository.ts');
 
@@ -68,7 +97,10 @@ describe('recipe repository command contracts', () => {
       '/items/recipes',
     ]);
     expect(harness.requests[0]?.params).toMatchObject({
-      filter: { status: { _eq: 'published' } },
+      filter: {
+        status: { _eq: 'published' },
+        translations: { languages_code: { _eq: 'vi' } },
+      },
       sort: ['-published_at', 'id'],
       deep: {
         translations: {
@@ -80,6 +112,7 @@ describe('recipe repository command contracts', () => {
     expect(harness.requests[1]?.params).toMatchObject({
       filter: {
         status: { _eq: 'published' },
+        translations: { languages_code: { _eq: 'en' } },
         id: { _neq: 'recipe-butter-lamination' },
       },
       sort: ['-published_at', 'id'],
@@ -122,9 +155,27 @@ describe('recipe repository command contracts', () => {
       limit: 1,
       filter: {
         status: { _eq: 'published' },
+        translations: { languages_code: { _eq: 'en' } },
         id: { _neq: 'current-recipe' },
       },
     });
+  });
+});
+
+describe('recipe index publication metadata', () => {
+  test('advertises the other index only while both locales have published recipes', async () => {
+    const english = await getRecipes('en');
+    const vietnamese = await getRecipes('vi');
+    expect(english.length).toBeGreaterThan(0);
+    expect(vietnamese.length).toBeGreaterThan(0);
+    expect(recipeIndexAlternatePath('en', english, vietnamese)).toBe('/vi/recipes/');
+    expect(recipeIndexAlternatePath('vi', vietnamese, english)).toBe('/en/recipes/');
+    expect(recipeIndexAlternatePath('en', english, [])).toBeUndefined();
+    expect(recipeIndexAlternatePath('vi', [], english)).toBeUndefined();
+
+    const index = source('src/pages/[locale]/recipes/index.astro');
+    expect(index).toContain('noindex={recipes.length === 0}');
+    expect(index).toContain('recipeIndexAlternatePath(locale, recipes, counterpartData.data[0])');
   });
 });
 

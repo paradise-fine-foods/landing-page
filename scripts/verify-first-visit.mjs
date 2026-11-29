@@ -7,6 +7,10 @@ import { basename, join, resolve, sep } from 'node:path';
 import { createFakeDirectusServer } from './fake-directus-server.mjs';
 import { verifyHtmlResponse, verifyReciprocalSeo } from './release-gates.mjs';
 
+const site = 'https://paradisefinefoods.com.vn';
+const readStructuredData = (html, type) => [...html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+  .map(([, json]) => JSON.parse(json)).find((node) => node['@type'] === type);
+
 const projectRoot = resolve(import.meta.dirname, '..');
 const distDir = join(projectRoot, 'dist');
 const config = join(distDir, 'server', 'wrangler.json');
@@ -96,6 +100,11 @@ try {
   }
   if (!ready) throw new Error(`Built Worker did not become ready.\n${workerLog.join('')}`);
 
+  const robots = await fetchLocal('/robots.txt');
+  if (robots.status !== 200 || !(await robots.text()).split(/\r?\n/).includes(`Sitemap: ${site}/sitemap.xml`)) {
+    throw new Error('GET /robots.txt must advertise the absolute production sitemap URL.');
+  }
+
   const root = await fetchLocal('/');
   const rootHtml = await root.text();
   if (root.status !== 200 || root.headers.has('location') || !rootHtml.includes('Nội dung CMS lúc chạy')) {
@@ -115,7 +124,7 @@ try {
     await font.body?.cancel();
   }
   const heroTerms = rootHtml.match(/<div class="living-hero__fact"[^>]*>\s*<dt\b[^>]*>.*?<\/dt>\s*<dd\b[^>]*>/gs);
-  if (heroTerms?.length !== 4 || !/<a\b[^>]*class="language-switcher"[^>]*aria-label="English"/.test(rootHtml)) {
+  if (heroTerms?.length !== 4 || !/<a\b[^>]*class="language-switcher"[^>]*aria-label="[^"]*\bEN\b[^"]*\bEnglish\b[^"]*"/.test(rootHtml)) {
     throw new Error('GET / must expose four semantic hero facts and a named language switch.');
   }
   const head = await fetchLocal('/', { method: 'HEAD' });
@@ -128,11 +137,19 @@ try {
       throw new Error(`${path} returned ${response.status} or redirected.`);
     }
     const html = await response.text();
-    if (path === '/vi/' && !html.includes('Nội dung CMS lúc chạy')) {
-      throw new Error('/vi/ did not render the fixture home page.');
+    if (path === '/en/' || path === '/vi/') {
+      const title = path === '/en/' ? 'Professional dairy ingredients' : 'Nguyên liệu sữa chuyên nghiệp';
+      if (!html.includes(`<title>${title} | `)) throw new Error(`${path} lacks a localized homepage title.`);
+      const organization = readStructuredData(html, 'Organization');
+      if (organization?.['@id'] !== `${site}/#organization` || !organization.name || !organization.logo?.startsWith(site)) {
+        throw new Error(`${path} lacks the canonical organization and logo in its initial HTML.`);
+      }
     }
-    if (path === '/en/products/task9-product/' && !html.includes('Task 9 Product')) {
-      throw new Error('The fixture product detail route did not render its published product.');
+    if (path === '/en/products/task9-product/') {
+      const breadcrumb = readStructuredData(html, 'BreadcrumbList');
+      if (!html.includes('Task 9 Product') || breadcrumb?.itemListElement?.[1]?.item !== `${site}/en/products/` || breadcrumb.itemListElement?.[2]?.name !== 'Task 9 Product') {
+        throw new Error('The fixture product detail route did not render its localized breadcrumb and product.');
+      }
     }
   }
   if (!/rel="canonical" href="https:\/\/paradisefinefoods\.com\.vn\/vi\/"/.test(rootHtml)) {
@@ -169,13 +186,49 @@ try {
     return response.text();
   };
   await assertHtml('/en/products/worker-smoke-missing/', { expectedStatus: 404, noindex: true });
+  for (const locale of ['en', 'vi']) {
+    const path = `/${locale}/recipes/`;
+    const html = await assertHtml(path, { expectedStatus: 200, lang: locale, canonical: site + path });
+    const otherLocale = locale === 'en' ? 'vi' : 'en';
+    const [head] = html.split('</head>', 1);
+    if (!head.includes('<meta name="robots" content="noindex,follow"') || head.includes(`hreflang="${otherLocale}"`)) {
+      throw new Error(`${path} must return 200 with noindex and no cross-locale annotation while empty.`);
+    }
+  }
+  const sitemap = await fetchLocal('/sitemap.xml');
+  if (sitemap.status !== 200 || /<loc>[^<]+\/recipes\/<\/loc>/.test(await sitemap.text())) {
+    throw new Error('The runtime sitemap must omit empty recipe indexes.');
+  }
   await setFixtureState('/__test/mutate');
+  const recipeIndex = '/en/recipes/';
+  const recipeDetail = `${recipeIndex}task9-one-language-recipe/`;
+  const recipeTitle = 'Task 9 One Language Recipe';
+  const [englishRecipes, vietnameseRecipes, recipeHtml, updatedSitemap] = await Promise.all([
+    assertHtml(`${recipeIndex}?preview=worker-smoke-publication`, { lang: 'en', primaryText: recipeTitle, canonical: site + recipeIndex }),
+    assertHtml('/vi/recipes/?preview=worker-smoke-publication', { lang: 'vi', canonical: `${site}/vi/recipes/` }),
+    assertHtml(recipeDetail, { lang: 'en', primaryText: recipeTitle, canonical: site + recipeDetail }),
+    fetchLocal('/sitemap.xml?preview=worker-smoke-publication').then((response) => response.text()),
+  ]);
+  if (englishRecipes.includes('name="robots" content="noindex') || !vietnameseRecipes.includes('name="robots" content="noindex,follow"')) {
+    throw new Error('An English-only recipe must make only the English index indexable.');
+  }
+  for (const html of [englishRecipes, recipeHtml]) {
+    if (html.split('</head>', 1)[0].includes('hreflang="vi"')) {
+      throw new Error('An English-only recipe must not emit a Vietnamese alternate in its head.');
+    }
+  }
+  if (!/<a\b[^>]*class="language-switcher"[^>]*href="\/vi\/recipes\/"/.test(recipeHtml)
+    || readStructuredData(recipeHtml, 'Recipe')?.name !== recipeTitle
+    || !updatedSitemap.includes(`<loc>${site}${recipeIndex}</loc>`)
+    || !updatedSitemap.includes(`<loc>${site}${recipeDetail}</loc>`)
+    || updatedSitemap.includes(`<loc>${site}/vi/recipes/</loc>`)) {
+    throw new Error('English-only recipe publication must render localized metadata, preserve the language switch, and update the sitemap.');
+  }
   for (const pair of [
     { en: ['/en/products/task9-product-after-build/', 'Task 9 Product After Build'], vi: ['/vi/products/san-pham-task9-sau-build/', 'Sản Phẩm Task 9 Sau Build'] },
     { en: ['/en/blogs/task9-blog-after-build/', 'Task 9 Blog After Build'], vi: ['/vi/blogs/bai-viet-task9-sau-build/', 'Bài Viết Task 9 Sau Build'] },
   ]) {
-    const origin = 'https://paradisefinefoods.com.vn';
-    const canonicals = { en: origin + pair.en[0], vi: origin + pair.vi[0] };
+    const canonicals = { en: site + pair.en[0], vi: site + pair.vi[0] };
     const [english, vietnamese] = await Promise.all(['en', 'vi'].map((lang) =>
       assertHtml(pair[lang][0], { lang, primaryText: pair[lang][1], canonical: canonicals[lang] })));
     const seoFailures = verifyReciprocalSeo(english, vietnamese, canonicals);
